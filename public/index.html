@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#191919">
   <meta name="description" content="Create HYBRD event and archive images. Customize, crop, preview, and save.">
   <meta name="robots" content="noindex, nofollow">
-  <title>HYBRD Social Studio</title>
+  <title>HYBRD Social Tool</title>
   <link rel="icon" href="./assets/60487.svg" type="image/svg+xml">
   <link rel="preload" href="./assets/AlbertSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css">
@@ -14,12 +14,13 @@
   <script type="module" src="./src/app.js"></script>
 </head>
 <body>
-  <main id="app" aria-label="HYBRD Social Studio">
+  <main id="app" aria-label="HYBRD Social Tool">
     <nav id="toolbar" class="toolbar" aria-label="Editor actions"></nav>
     <div id="workspace" class="workspace">
       <section id="art-section" class="art-section" aria-label="Your image">
-        <div class="art-stage"><canvas id="artwork" aria-label="Live image preview"></canvas></div>
-        <div class="art-meta"><button id="crop-button" class="text-button">Adjust crop</button></div>
+        <div class="art-stage"><canvas id="artwork" aria-label="Live image preview"></canvas>
+          <div class="art-meta"><button id="crop-button" class="text-button">Adjust crop</button></div>
+        </div>
       </section>
       <section id="templates-panel" class="templates-panel" aria-labelledby="templates-heading">
         <h1 id="templates-heading">Choose a template</h1>
@@ -32,7 +33,7 @@
         <h1 id="customize-heading">Customize</h1>
         <div id="stroke-row" class="setting-row"><span id="stroke-label">Logo stroke</span><div id="stroke-control" class="segments" role="group" aria-labelledby="stroke-label"></div></div>
         <div class="setting-row"><span id="color-label">Color theme</span><div id="color-control" class="segments" role="group" aria-labelledby="color-label"></div></div>
-        <div class="setting-row"><span id="gradient-label">Gradient</span><button id="gradient-toggle" class="switch" type="button" role="switch" aria-labelledby="gradient-label" aria-checked="true"><span class="switch-label">On</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
+        <div class="setting-row"><span id="gradient-label">Gradient</span><button id="gradient-toggle" class="switch" type="button" role="switch" aria-labelledby="gradient-label" aria-checked="true"><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
         <div id="archive-options" hidden>
           <div class="setting-row"><span id="position-label">Text position</span><div id="position-control" class="segments" role="group" aria-labelledby="position-label"></div></div>
           <label class="textarea-label" for="archive-text">Text</label><textarea id="archive-text" rows="4" maxlength="700" placeholder="Write your archive text"></textarea>

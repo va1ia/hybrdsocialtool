@@ -56,7 +56,6 @@ function updateControls() {
   $('archive-options').hidden = !archive; $('event-options').hidden = archive;
   $('stroke-row').hidden = state.template === 'center';
   $('gradient-toggle').setAttribute('aria-checked', String(state.gradient));
-  $('gradient-toggle').querySelector('.switch-label').textContent = state.gradient ? 'On' : 'Off';
   $('tag-fields').hidden = state.textMode !== 'tags'; $('sentence-field').hidden = state.textMode !== 'sentence';
   const bindings = { 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText' };
   for (const [id, key] of Object.entries(bindings)) if ($(id).value !== state[key]) $(id).value = state[key];
@@ -134,7 +133,6 @@ async function action(name) {
   }
   if (name === 'shuffle') {
     state = shuffleStyle(state); updateControls(); drawAll(); toolbar(); persist();
-    showToast('Style shuffled. Your text is preserved.');
   }
   if (name === 'next') showStep('customize');
   if (name === 'preview') showStep('preview');
@@ -351,7 +349,7 @@ async function initialize() {
     $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step);
     document.addEventListener('click', event => {
       const button = event.target.closest('button');
-      if (button && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (button && !button.matches('.new-post') && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         button.animate([{ filter: 'brightness(1.45)' }, { filter: 'brightness(1)' }], { duration: 220 });
       }
     });

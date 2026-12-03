@@ -69,7 +69,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     ctx.save(); ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2); ctx.rotate(rect.radians);
     ctx.drawImage(photo, -rect.width / 2, -rect.height / 2, rect.width, rect.height); ctx.restore();
   }
-  if (!overlays || !photo) return;
+  if (!overlays) return;
   const color = state.color;
   ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
   if (state.template === 'archive') {

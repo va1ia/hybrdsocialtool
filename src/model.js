@@ -1,10 +1,15 @@
 export const WIDTH = 612;
 export const HEIGHT = 792;
 export const EVENT_LAYOUTS = ['center', 'top', 'bottom'];
+export const EXAMPLE_TEXT = Object.freeze({
+  left: 'Event name', center: 'New York, NY', right: '@hybrd.studios',
+  sentence: 'A few moments from our latest gathering. Good people, new ideas, and a night to remember.',
+  archiveText: 'A moment worth keeping.\nStories from the HYBRD community.'
+});
 export function defaults() {
   return {
     version: 1, template: 'center', stroke: 'lined', color: 'white', textMode: 'tags', gradient: true,
-    archivePosition: 'center', left: '', center: '', right: '', sentence: '', archiveText: '',
+    archivePosition: 'center', ...EXAMPLE_TEXT, textDefaultsVersion: 1,
     caption: '', location: '', crop: { zoom: 1, x: 0, y: 0, angle: 0 },
     imageKind: 'empty', step: 'templates', previewTab: 'main'
   };
@@ -27,9 +32,13 @@ export function restoreState(value) {
     y: Number.isFinite(value.crop.y) ? value.crop.y : 0,
     angle: Number.isFinite(value.crop.angle) ? Math.max(-45, Math.min(45, value.crop.angle)) : 0
   };
-  // Older demo drafts should open as neutral blocks rather than restore sample content.
+  // Populate older empty drafts once; later deliberate edits and clears stay intact.
+  if (value.textDefaultsVersion !== 1) {
+    for (const [key, text] of Object.entries(EXAMPLE_TEXT)) if (!state[key].trim()) state[key] = text;
+  }
+  // Older demo drafts retain a neutral image block with editable example text.
   if (value.imageKind === 'sample') {
-    for (const key of ['left', 'center', 'right', 'sentence', 'archiveText']) state[key] = '';
+    for (const key of ['left', 'center', 'right', 'sentence', 'archiveText']) state[key] = EXAMPLE_TEXT[key];
     state.crop = { ...defaults().crop };
   }
   return state;
@@ -68,5 +77,10 @@ export function shuffleStyle(state, random = Math.random) {
         (template !== 'center' && stroke !== state.stroke)) possibilities.push({ template, stroke, color, textMode });
     }
   // The explicit gradient preference remains unchanged while exploring other styles.
-  return { ...state, ...possibilities[Math.floor(random() * possibilities.length) % possibilities.length] };
+  const next = { ...state, ...possibilities[Math.floor(random() * possibilities.length) % possibilities.length] };
+  if (next.textMode === 'tags' && ![next.left, next.center, next.right].some(text => text.trim())) {
+    for (const key of ['left', 'center', 'right']) next[key] = EXAMPLE_TEXT[key];
+  }
+  if (next.textMode === 'sentence' && !next.sentence.trim()) next.sentence = EXAMPLE_TEXT.sentence;
+  return next;
 }

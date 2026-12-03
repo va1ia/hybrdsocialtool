@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, clampCrop, cropGeometry, imageRect, shuffleStyle, restoreState, WIDTH, HEIGHT } from '../src/model.js';
+import { EXAMPLE_TEXT, defaults, clampCrop, cropGeometry, imageRect, shuffleStyle, restoreState, WIDTH, HEIGHT } from '../src/model.js';
 test('crop always covers the frame for portrait, landscape, and extreme drags', () => {
   for (const [w,h] of [[4000,2000],[1000,4000],[1000,1000],[20,8000]]) {
     for (const zoom of [1,1.5,6]) for (const x of [-1e6,0,1e6]) for (const y of [-1e6,0,1e6]) {
@@ -50,8 +50,26 @@ test('rotation and gradient choices survive draft restoration and shuffle',()=>{
  assert.equal(restored.gradient,false);assert.deepEqual(restored.crop,state.crop);
  const shuffled=shuffleStyle(restored,()=>.7);assert.equal(shuffled.gradient,false);assert.deepEqual(shuffled.crop,state.crop);
 });
-test('fresh and legacy sample drafts start empty without demo text or imagery',()=>{
- assert.equal(defaults().imageKind,'empty');assert.equal(defaults().left,'');
+test('fresh and legacy sample drafts use neutral imagery and editable example text',()=>{
+ assert.equal(defaults().imageKind,'empty');assert.equal(defaults().left,EXAMPLE_TEXT.left);
  const restored=restoreState({version:1,imageKind:'sample',left:'US Open week',archiveText:'Demo',crop:{zoom:2,x:3,y:4}});
- assert.equal(restored.imageKind,'empty');assert.equal(restored.left,'');assert.equal(restored.archiveText,'');assert.deepEqual(restored.crop,defaults().crop);
+ assert.equal(restored.imageKind,'empty');assert.equal(restored.left,EXAMPLE_TEXT.left);assert.equal(restored.archiveText,EXAMPLE_TEXT.archiveText);assert.deepEqual(restored.crop,defaults().crop);
+});
+
+test('empty legacy text migrates once while custom text and later clears survive restoration', () => {
+  const migrated = restoreState({version:1,left:'My event',sentence:''});
+  assert.equal(migrated.left,'My event');
+  assert.equal(migrated.sentence,EXAMPLE_TEXT.sentence);
+  const cleared = restoreState({...migrated,center:'',sentence:''});
+  assert.equal(cleared.center,''); assert.equal(cleared.sentence,'');
+});
+test('shuffle populates empty text modes without replacing entered text', () => {
+  const empty = {...defaults(),template:'archive',left:'',center:'',right:'',sentence:''};
+  const modes = new Set();
+  for (let i=0;i<36;i++) {
+    const next = shuffleStyle(empty, () => (i+.01)/36); modes.add(next.textMode);
+    if (next.textMode === 'tags') for (const key of ['left','center','right']) assert.equal(next[key],EXAMPLE_TEXT[key]);
+    if (next.textMode === 'sentence') assert.equal(next.sentence,EXAMPLE_TEXT.sentence);
+  }
+  assert.equal(modes.size,3);
 });
