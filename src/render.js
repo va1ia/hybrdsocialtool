@@ -8,7 +8,7 @@ export function loadImage(url) {
 }
 export async function loadArt() {
   const [wordmark, lined, filled, archiveLined, archiveFilled] = await Promise.all(
-    ['31ad6.svg', '611b6.svg', '54b76.svg', '74cb5.svg', 'd3e37.svg'].map(name => loadImage('/assets/' + name)));
+    ['31ad6.svg', '611b6.svg', '54b76.svg', '74cb5.svg', 'd3e37.svg'].map(name => loadImage('./assets/' + name)));
   await Promise.all([document.fonts.load('400 25px "Albert Sans"'), document.fonts.load('300 42px "Albert Sans"')]);
   return { wordmark, lined, filled, archiveLined, archiveFilled };
 }

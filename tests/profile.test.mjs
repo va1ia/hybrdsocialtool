@@ -16,3 +16,28 @@ test('image proxy rejects internal addresses, deceptive hosts, credentials, and 
  for(const url of ['http://a.cdninstagram.com/a','https://127.0.0.1/a','https://cdninstagram.com.attacker.test/a','https://a.cdninstagram.com:444/a','https://user:pass@a.cdninstagram.com/a','file:///etc/passwd'])assert.equal(safeImageURL(url),null);
  assert.equal(safeImageURL('https://a.cdninstagram.com/a.jpg'),'https://a.cdninstagram.com/a.jpg');
 });
+
+test('external provider normalizes real posts without claiming unknown pinned order', async () => {
+ const { normalizeApifyProfile } = await import('../src/profile.js');
+ const p = normalizeApifyProfile({ username:'hybrd.studios',fullName:'HYBRD',followersCount:2752,followsCount:130,postsCount:243,biography:'Live bio',profilePicUrl:'https://a.cdninstagram.com/avatar.jpg',externalUrl:'https://hybrd.studio',latestPosts:[{id:'1',shortCode:'POST1',displayUrl:'https://a.cdninstagram.com/post.jpg',caption:'Caption'}]});
+ assert.equal(p.media.length,1);assert.equal(p.media[0].caption,'Caption');assert.equal(p.source,'Apify');assert.ok(p.missing.includes('pinned order'));
+ assert.throws(()=>normalizeApifyProfile({username:'different'}));
+ assert.throws(()=>normalizeApifyProfile({username:'hybrd.studios',private:true}));
+});
+test('external service is disabled until both a key and explicit activation are configured', async () => {
+ const { fetchApifyProfile } = await import('../src/profile.js');
+ const forbidden = ()=>{throw new Error('Unexpected paid call');};
+ assert.equal(await fetchApifyProfile({},forbidden),null);
+ assert.equal(await fetchApifyProfile({APIFY_TOKEN:'test-only'},forbidden),null);
+ assert.equal(await fetchApifyProfile({APIFY_ENABLED:'true'},forbidden),null);
+});
+test('external service uses only the fixed public account and keeps its key out of URLs', async()=>{
+ const { fetchApifyProfile } = await import('../src/profile.js');
+ let request;
+ await fetchApifyProfile({APIFY_ENABLED:'true',APIFY_TOKEN:'test-only-secret'},async (url,options)=>{
+  request={url:String(url),options}; return Response.json([{username:'hybrd.studios',latestPosts:[]}]);
+ });
+ assert.ok(!request.url.includes('test-only-secret'));assert.equal(request.options.headers.Authorization,'Bearer test-only-secret');
+ assert.deepEqual(JSON.parse(request.options.body),{usernames:['hybrd.studios']});
+ assert.equal(new URL(request.url).searchParams.get('maxItems'),'1');
+});

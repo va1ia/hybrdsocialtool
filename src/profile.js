@@ -76,14 +76,60 @@ async function boundedFetch(url, options = {}) {
   if (length > 8 * 1024 * 1024) throw new Error('The public resource is too large.');
   return response;
 }
-export async function profileResponse() {
-  try {
+export function normalizeApifyProfile(value, now = new Date()) {
+  if (!value || value.username !== ACCOUNT || value.private === true || value.isPrivate === true) throw new Error('The provider did not return the requested public account.');
+  const media = (Array.isArray(value.latestPosts) ? value.latestPosts : []).map(node => {
+    const thumbnail = safeImageURL(node.displayUrl || node.thumbnailUrl || node.images?.[0]);
+    const shortcode = node.shortCode || node.shortcode;
+    if (!thumbnail || typeof shortcode !== 'string' || !/^[\w-]+$/.test(shortcode)) return null;
+    return { id: String(node.id || shortcode), shortcode, thumbnail, caption: typeof node.caption === 'string' ? node.caption : '',
+      pinned: typeof node.isPinned === 'boolean' ? node.isPinned : null,
+      timestamp: node.timestamp || null };
+  }).filter(Boolean).slice(0, 12);
+  const count = number => Number.isFinite(number) && number >= 0 ? number : null;
+  const result = { username: ACCOUNT, name: typeof value.fullName === 'string' ? value.fullName : 'HYBRD',
+    avatar: safeImageURL(value.profilePicUrlHD || value.profilePicUrl), bio: typeof value.biography === 'string' ? value.biography : null,
+    website: safeWebsite(value.externalUrl || value.externalUrls?.[0]?.url), followers: count(value.followersCount),
+    following: count(value.followsCount), posts: count(value.postsCount), media, fetchedAt: now.toISOString(), source: 'Apify', missing: [] };
+  for (const [label, data] of [['avatar', result.avatar], ['bio', result.bio], ['website', result.website], ['post count', result.posts], ['followers', result.followers], ['following', result.following]]) if (data === null) result.missing.push(label);
+  if (!media.length) result.missing.push('posts and pinned order');
+  else if (media.some(item => item.pinned === null)) result.missing.push('pinned order');
+  return result;
+}
+export async function fetchApifyProfile(env = {}, fetcher = fetch) {
+  // Both switches are required. An unconfigured installation never makes billable requests.
+  if (env.APIFY_ENABLED !== 'true' || !env.APIFY_TOKEN) return null;
+  const url = new URL('https://api.apify.com/v2/actors/apify~instagram-profile-scraper/run-sync-get-dataset-items');
+  url.searchParams.set('timeout', '15'); url.searchParams.set('maxItems', '1');
+  url.searchParams.set('maxTotalChargeUsd', '0.003');
+  const response = await fetcher(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(18000),
+    headers: { Authorization: `Bearer ${env.APIFY_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ usernames: [ACCOUNT] }) });
+  if (!response.ok) throw new Error('The external profile service is unavailable.');
+  const rows = await response.json(); if (!Array.isArray(rows)) throw new Error('Invalid provider response.');
+  const account = rows.find(row => row.username === ACCOUNT); return normalizeApifyProfile(account);
+}
+export async function profileResponse(env = {}) {
+  const direct = async () => {
     const response = await boundedFetch(PROFILE_URL + '?hl=en', { headers: { Accept: 'text/html', 'Accept-Language': 'en-US,en;q=0.9' }, cache: 'no-store' });
     const html = await response.text(); if (html.length > 8 * 1024 * 1024) throw new Error('The profile page is too large.');
-    return Response.json(parseProfile(html), { headers: { 'Cache-Control': 'no-store' } });
-  } catch {
-    return Response.json({ error: 'Instagram is not returning public profile data. Please retry.', username: ACCOUNT }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return { ...parseProfile(html), source: 'Instagram' };
+  };
+  const [instagram, external] = await Promise.allSettled([direct(), fetchApifyProfile(env)]);
+  const nativeProfile = instagram.status === 'fulfilled' ? instagram.value : null;
+  const externalProfile = external.status === 'fulfilled' ? external.value : null;
+  let profile = externalProfile || nativeProfile;
+  if (profile && nativeProfile && externalProfile) {
+    // A partial provider response must not erase fields available from Instagram itself.
+    profile = { ...externalProfile };
+    for (const key of ['avatar', 'bio', 'website', 'followers', 'following', 'posts']) if (profile[key] === null) profile[key] = nativeProfile[key];
+    if (!profile.media.length && nativeProfile.media.length) profile.media = nativeProfile.media;
+    profile.missing = profile.missing.filter(label => ({ avatar: profile.avatar, bio: profile.bio, website: profile.website,
+      followers: profile.followers, following: profile.following, 'post count': profile.posts })[label] == null);
   }
+  if (profile) return Response.json(profile, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json({ error: 'Instagram is not returning public profile data. Please retry.', username: ACCOUNT },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } });
 }
 export async function imageResponse(request) {
   const input = new URL(request.url).searchParams.get('url'); const url = safeImageURL(input);

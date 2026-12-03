@@ -1,6 +1,7 @@
 import { defaults, restoreState, shuffleStyle, clampCrop, WIDTH, HEIGHT } from './model.js';
 import { loadImage, loadArt, render } from './render.js';
 import { readRecord, writeRecord } from './storage.js';
+import { apiURL } from './paths.js';
 
 const $ = id => document.getElementById(id);
 const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', archive: 'Archive' };
@@ -11,7 +12,7 @@ let syncBusy = false, syncError = '', saveTimer, saveChain = Promise.resolve(), 
 let cropDraft = null;
 let templateCanvases = [];
 const output = document.createElement('canvas');
-const imageAttributes = filename => `/assets/${filename}`;
+const imageAttributes = filename => `./assets/${filename}`;
 function iconHTML(name) { return name === 'refresh' ? '<span class="refresh-icon" aria-hidden="true">↻</span>' : `<img src="${imageAttributes(icons[name])}" alt="">`; }
 function escapeHTML(text) { return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function showToast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
@@ -67,7 +68,7 @@ function drawAll() {
     render(canvas, sampleState, samplePhoto, art, 300);
     button.classList.toggle('selected', state.template === template);
     button.setAttribute('aria-pressed', String(state.template === template));
-    button.querySelector('.selection').innerHTML = state.template === template ? '<img src="/assets/ff0ab.svg" alt="">' : '';
+    button.querySelector('.selection').innerHTML = state.template === template ? '<img src="./assets/ff0ab.svg" alt="">' : '';
   }
   $('image-note').textContent = state.imageKind === 'sample' ? 'Sample image · Upload yours' : 'Your photo';
   if (state.step === 'preview') renderPreview();
@@ -195,8 +196,8 @@ async function exportJPEG() {
   } catch (error) { showToast(error.message); }
 }
 function croppedArtwork() { render(output, state, photo, art, 1000); return output.toDataURL('image/jpeg', .94); }
-function avatar() { return profile?.avatar ? `/api/image?url=${encodeURIComponent(profile.avatar)}` : '/assets/60487.svg'; }
-function cachedImage(url) { return profile?.images?.[url] || `/api/image?url=${encodeURIComponent(url)}`; }
+function avatar() { return profile?.avatar ? `${apiURL('/api/image')}?url=${encodeURIComponent(profile.avatar)}` : './assets/60487.svg'; }
+function cachedImage(url) { return profile?.images?.[url] || `${apiURL('/api/image')}?url=${encodeURIComponent(url)}`; }
 function renderPreview() {
   const main = state.previewTab === 'main'; $('instagram-main').hidden = !main; $('instagram-post').hidden = main; $('post-fields').hidden = main;
   updateSyncStatus();
@@ -208,20 +209,20 @@ function renderPreview() {
     const media = profile?.media || [];
     const tiles = media.slice(0, 11).map(item => `<div class="ig-grid-tile"><img loading="lazy" src="${escapeHTML(cachedImage(item.thumbnail))}" alt="Existing Instagram post${item.pinned ? ' (pinned)' : ''}"></div>`).join('');
     const placeholders = Array.from({ length: Math.max(0, 5 - media.length) }, () => '<div class="ig-grid-tile ig-unavailable">Post unavailable</div>').join('');
-    $('instagram-main').innerHTML = `<div class="ig-profile-heading"><span>hybrd.studios</span><img src="/assets/2d0ad.svg" alt=""></div>
+    $('instagram-main').innerHTML = `<div class="ig-profile-heading"><span>hybrd.studios</span><img src="./assets/2d0ad.svg" alt=""></div>
       <div class="ig-account-row">${avatarHTML}<div class="ig-stats"><div><strong>${escapeHTML(count(profile?.posts))}</strong><span>posts</span></div><div><strong>${escapeHTML(count(profile?.followers))}</strong><span>followers</span></div><div><strong>${escapeHTML(count(profile?.following))}</strong><span>following</span></div></div></div>
       <div class="ig-bio"><div class="ig-name">${escapeHTML(profile?.name || 'HYBRD')}</div>${escapeHTML(profile?.bio || (profile ? '' : 'Profile data unavailable'))}${profile?.website ? `<a href="${escapeHTML(profile.website)}" target="_blank" rel="noopener noreferrer">${escapeHTML(profile.website.replace(/^https?:\/\//, ''))}</a>` : ''}</div>
-      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span></div><div class="ig-tabs" aria-hidden="true"><img src="/assets/8776c.svg" alt=""><img src="/assets/9ed5c.svg" alt=""><img src="/assets/b4202.svg" alt=""></div>
+      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span></div><div class="ig-tabs" aria-hidden="true"><img src="./assets/8776c.svg" alt=""><img src="./assets/9ed5c.svg" alt=""><img src="./assets/b4202.svg" alt=""></div>
       <div class="ig-grid"><div class="ig-grid-tile new-post"><img src="${dataURL}" alt="Your new post in the profile grid"><span class="new-label">Your post</span></div>${tiles}${placeholders}</div>
       <p class="ig-grid-note">${media.length ? 'Your image is shown in the first slot. Pinned posts and Instagram crop settings can change its final position.' : 'Existing posts were not returned by Instagram. Empty tiles do not represent the current feed.'}</p>`;
   } else {
-    $('instagram-post').innerHTML = `<div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios${state.location ? `<small>${escapeHTML(state.location)}</small>` : ''}</div><img src="/assets/2d0ad.svg" alt=""></div>
+    $('instagram-post').innerHTML = `<div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios${state.location ? `<small>${escapeHTML(state.location)}</small>` : ''}</div><img src="./assets/2d0ad.svg" alt=""></div>
       <div class="ig-post-image"><img src="${dataURL}" alt="Your full image in the post preview"></div>
-      <div class="ig-post-actions" aria-hidden="true"><img src="/assets/f6e7d.svg" alt=""><img src="/assets/216f4.svg" alt=""><img src="/assets/f3b4e.svg" alt=""><img src="/assets/5a012.svg" alt=""><img src="/assets/026c7.svg" alt=""></div>
+      <div class="ig-post-actions" aria-hidden="true"><img src="./assets/f6e7d.svg" alt=""><img src="./assets/216f4.svg" alt=""><img src="./assets/f3b4e.svg" alt=""><img src="./assets/5a012.svg" alt=""><img src="./assets/026c7.svg" alt=""></div>
       <div class="ig-caption"><span class="new-post-note">New post preview · no engagement yet</span>${state.caption ? `<span class="caption-username">hybrd.studios</span>${escapeHTML(state.caption)}` : ''}</div>`;
   }
   for (const element of document.querySelectorAll('.instagram img')) element.onerror = () => {
-    if (element.classList.contains('ig-avatar')) { element.onerror = null; element.src = '/assets/60487.svg'; }
+    if (element.classList.contains('ig-avatar')) { element.onerror = null; element.src = './assets/60487.svg'; }
     else if (element.closest('.ig-grid-tile')) { element.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Image unavailable', className: 'ig-unavailable' })); }
   };
 }
@@ -230,19 +231,19 @@ function updateSyncStatus() {
   if (syncBusy) { status.innerHTML = '<strong>Refreshing public profile…</strong><span class="sync-detail">Your image preview stays available.</span>'; return; }
   const date = profile?.fetchedAt ? new Date(profile.fetchedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (syncError) status.innerHTML = `<strong>${profile ? 'Could not refresh. Showing the last saved profile.' : 'Instagram data is temporarily unavailable.'}</strong>${date ? `<span class="sync-detail">Last synced ${escapeHTML(date)}</span>` : ''}<span class="sync-detail">Use Retry to try again.</span>`;
-  else if (profile) status.innerHTML = `<strong>${profile.missing?.length ? 'Public profile partially synced' : 'Public profile synced'}</strong><span class="sync-detail">${escapeHTML(date)}${profile.missing?.length ? ' · Unavailable: ' + escapeHTML(profile.missing.join(', ')) : ''}</span>`;
+  else if (profile) status.innerHTML = `<strong>${profile.missing?.length ? 'Public profile partially synced' : 'Public profile synced'}</strong><span class="sync-detail">${escapeHTML(date)}${profile.missing?.length ? ' · Unavailable: ' + escapeHTML(profile.missing.join(', ')) : ''}${profile.source === 'Apify' ? ' · via Apify' : ''}</span>`;
   else status.innerHTML = '<strong>Profile has not been synced.</strong>';
   status.innerHTML += '<a href="https://www.instagram.com/hybrd.studios/" target="_blank" rel="noopener noreferrer">Open current Instagram profile</a>';
 }
 async function refreshProfile() {
   if (syncBusy) return; syncBusy = true; syncError = ''; toolbar(); updateSyncStatus();
   try {
-    const response = await fetch('/api/profile', { cache: 'no-store', signal: AbortSignal.timeout(22000) });
+    const response = await fetch(apiURL('/api/profile'), { cache: 'no-store', signal: AbortSignal.timeout(22000) });
     if (!response.ok) throw new Error('Instagram is not returning public profile data right now.');
     const next = await response.json(); if (next.username !== 'hybrd.studios') throw new Error('The profile response could not be verified.');
     next.images = {};
     await Promise.allSettled([next.avatar, ...(next.media || []).slice(0, 11).map(item => item.thumbnail)].filter(Boolean).map(async url => {
-      const response = await fetch(`/api/image?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(10000) });
+      const response = await fetch(`${apiURL('/api/image')}?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(10000) });
       if (!response.ok) return;
       const blob = await response.blob(); if (blob.size > 5 * 1024 * 1024) return;
       const dataURL = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(null); reader.readAsDataURL(blob); });
@@ -307,7 +308,7 @@ async function initialize() {
     const storedState = (() => { try { return JSON.parse(localStorage.getItem('hybrd-state-v1')); } catch { return null; } })();
     const draft = await readRecord('draft').catch(() => null); state = restoreState(storedState || draft?.state);
     profile = await readRecord('profile').catch(() => null);
-    [art, sampleImages.event, sampleImages.archive] = await Promise.all([loadArt(), loadImage('/assets/87ae4.png'), loadImage('/assets/579bb.png')]);
+    [art, sampleImages.event, sampleImages.archive] = await Promise.all([loadArt(), loadImage('./assets/87ae4.png'), loadImage('./assets/579bb.png')]);
     if (state.imageKind === 'upload' && draft?.photoBlob) {
       photoBlob = draft.photoBlob; photoURL = URL.createObjectURL(photoBlob);
       try { photo = await loadImage(photoURL); } catch { state.imageKind = 'sample'; photoBlob = null; }

@@ -1,0 +1,13 @@
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const root = resolve(import.meta.dirname, '..');
+const directory = resolve(root, 'pages-dist');
+const apiOrigin = new URL(process.env.HYBRD_API_ORIGIN || 'https://hybrd-social-studio.cocoon-stora-7868.chatgpt.site').origin;
+if (!apiOrigin.startsWith('https://')) throw new Error('The deployed API must use HTTPS.');
+await rm(directory, { recursive: true, force: true });
+await cp(resolve(root, 'public'), directory, { recursive: true });
+await mkdir(resolve(directory, 'src'), { recursive: true });
+for (const name of ['app.js', 'model.js', 'render.js', 'storage.js', 'paths.js']) await cp(resolve(root, 'src', name), resolve(directory, 'src', name));
+await writeFile(resolve(directory, 'config.js'), '// Public API origin; no service credentials.\nwindow.HYBRD_CONFIG = ' + JSON.stringify({ apiOrigin }) + ';\n');
+await writeFile(resolve(directory, '.nojekyll'), '');
+console.log('Built GitHub Pages frontend in pages-dist/. API: ' + apiOrigin);

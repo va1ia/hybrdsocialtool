@@ -9,7 +9,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${port}`);
   try {
     if (url.pathname === '/api/profile' || url.pathname === '/api/image') {
-      const response = url.pathname === '/api/profile' ? await profileResponse() : await imageResponse(new Request(url));
+      const response = url.pathname === '/api/profile' ? await profileResponse(process.env) : await imageResponse(new Request(url));
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (response.body) Readable.fromWeb(response.body).pipe(res); else res.end(); return;
     }

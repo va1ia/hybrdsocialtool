@@ -4,3 +4,7 @@ node_modules/
 .DS_Store
 .openai/local/
 artifacts/
+pages-dist/
+.env
+.env.*
+!.env.example
