@@ -19,7 +19,7 @@
     <div id="workspace" class="workspace">
       <section id="art-section" class="art-section" aria-label="Your image">
         <div class="art-stage"><canvas id="artwork" aria-label="Live image preview"></canvas></div>
-        <div class="art-meta"><button id="crop-button" class="text-button">Adjust crop</button><span id="image-note">Sample image</span></div>
+        <div class="art-meta"><button id="crop-button" class="text-button">Adjust crop</button></div>
       </section>
       <section id="templates-panel" class="templates-panel" aria-labelledby="templates-heading">
         <h1 id="templates-heading">Choose a template</h1>
@@ -30,9 +30,9 @@
       </section>
       <section id="customize-panel" class="customize-panel" aria-labelledby="customize-heading" hidden>
         <h1 id="customize-heading">Customize</h1>
-        <div class="setting-row"><span id="stroke-label">Logo stroke</span><div id="stroke-control" class="segments" role="group" aria-labelledby="stroke-label"></div></div>
-        <p id="stroke-note" class="control-note" hidden>Monogram style applies to the top and bottom layouts.</p>
+        <div id="stroke-row" class="setting-row"><span id="stroke-label">Logo stroke</span><div id="stroke-control" class="segments" role="group" aria-labelledby="stroke-label"></div></div>
         <div class="setting-row"><span id="color-label">Color theme</span><div id="color-control" class="segments" role="group" aria-labelledby="color-label"></div></div>
+        <div class="setting-row"><span id="gradient-label">Gradient</span><button id="gradient-toggle" class="switch" type="button" role="switch" aria-labelledby="gradient-label" aria-checked="true"><span class="switch-label">On</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
         <div id="archive-options" hidden>
           <div class="setting-row"><span id="position-label">Text position</span><div id="position-control" class="segments" role="group" aria-labelledby="position-label"></div></div>
           <label class="textarea-label" for="archive-text">Text</label><textarea id="archive-text" rows="4" maxlength="700" placeholder="Write your archive text"></textarea>
@@ -52,26 +52,24 @@
         <div id="sync-status" class="sync-status" role="status" aria-live="polite"></div>
         <div id="instagram-main" class="instagram" hidden></div>
         <div id="instagram-post" class="instagram" hidden></div>
-        <div id="post-fields" class="post-fields" hidden>
-          <label class="textarea-label" for="post-location">Post location <small>(optional)</small></label><input id="post-location" maxlength="120" placeholder="Add a location">
-          <label class="textarea-label" for="post-caption">Caption <small>(optional)</small></label><textarea id="post-caption" rows="3" maxlength="2200" placeholder="Write a caption for this preview"></textarea>
-          <p class="control-note">Location and caption are for the preview only. Your JPEG contains the image.</p>
-        </div>
-        <p class="preview-disclaimer">Visual preview only. Instagram may crop images differently across devices. Nothing is published.</p>
+
       </section>
     </div>
-    <footer class="app-footer"><span>HYBRD Social Studio</span><span id="draft-status" role="status" aria-live="polite">Opening draft…</span></footer>
   </main>
-  <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
+  <input id="file-input" type="file" accept="image/*" hidden>
   <dialog id="keep-dialog" class="keep-dialog" aria-labelledby="keep-title">
     <h2 id="keep-title">Keep your edits?</h2><p>Keep your text and style settings when changing the template or photo, or start with the default settings.</p>
     <div class="dialog-actions"><button id="keep-edits" class="primary-button">Keep edits</button><button id="reset-edits" class="secondary-button">Reset everything</button><button id="cancel-navigation" class="text-button">Cancel</button></div>
   </dialog>
   <dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title">
-    <div class="crop-header"><button id="crop-cancel" class="text-button">Cancel</button><h2 id="crop-title">Adjust crop</h2><button id="crop-done" class="text-button bright">Done</button></div>
+    <div class="crop-header"><button id="crop-cancel" class="crop-action crop-cancel">Cancel</button><h2 id="crop-title">Adjust crop</h2><button id="crop-done" class="crop-action crop-done">Done</button></div>
     <p class="crop-hint">Drag to position · Pinch to zoom</p>
     <div id="crop-frame" class="crop-frame" tabindex="0" role="application" aria-label="Crop image. Use arrow keys to move, plus and minus to zoom."><canvas id="crop-canvas"></canvas><div class="crop-grid" aria-hidden="true"></div></div>
-    <div class="crop-tools"><label for="zoom">Zoom</label><input id="zoom" type="range" min="1" max="6" step="0.01" value="1"><button id="crop-reset" class="text-button">Reset</button></div>
+    <div class="rotation-tools">
+      <div class="rotation-heading"><label for="rotation">Rotation</label><output id="rotation-value" for="rotation">0°</output></div>
+      <div class="rotation-ruler"><span aria-hidden="true" class="rotation-center-mark"></span><input id="rotation" type="range" min="-45" max="45" step="0.1" value="0" aria-valuetext="0 degrees"></div>
+      <div class="rotation-scale" aria-hidden="true"><span>−45°</span><span>0°</span><span>+45°</span></div>
+    </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript>This editor needs JavaScript to create and save images.</noscript>

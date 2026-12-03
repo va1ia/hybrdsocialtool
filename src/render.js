@@ -62,17 +62,26 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const height = Math.round(pixels * HEIGHT / WIDTH);
   if (canvas.width !== pixels || canvas.height !== height) { canvas.width = pixels; canvas.height = height; }
   const ctx = canvas.getContext('2d'); ctx.setTransform(pixels / WIDTH, 0, 0, height / HEIGHT, 0, 0);
-  ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#292929'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#747474'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
   if (photo) {
     const rect = imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(photo, rect.x, rect.y, rect.width, rect.height);
+    ctx.save(); ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2); ctx.rotate(rect.radians);
+    ctx.drawImage(photo, -rect.width / 2, -rect.height / 2, rect.width, rect.height); ctx.restore();
   }
-  if (!overlays) return;
+  if (!overlays || !photo) return;
   const color = state.color;
   ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
   if (state.template === 'archive') {
-    ctx.save(); ctx.fillStyle = color === 'white' ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
+    if (state.gradient) {
+      ctx.save();
+      const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+      const rgb = color === 'white' ? '0,0,0' : '255,255,255';
+      gradient.addColorStop(0, `rgba(${rgb},${state.archivePosition === 'top' ? '.55' : '.05'})`);
+      gradient.addColorStop(.45, `rgba(${rgb},${state.archivePosition === 'top' ? '.08' : '.42'})`);
+      gradient.addColorStop(1, `rgba(${rgb},.06)`);
+      ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
+    }
     ctx.textAlign = 'center';
     paragraph(ctx, state.archiveText,
       { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
@@ -84,7 +93,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
   const hasTags = state.textMode === 'tags' && [state.left, state.center, state.right].some(t => t.trim());
   const textAtTop = state.template === 'bottom';
-  if (hasTags || hasSentence) {
+  if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
     const gradient = ctx.createLinearGradient(0, textAtTop ? 0 : 650, 0, textAtTop ? 142 : HEIGHT);
     const rgb = color === 'white' ? '0,0,0' : '255,255,255';

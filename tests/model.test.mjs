@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, clampCrop, imageRect, shuffleStyle, restoreState, WIDTH, HEIGHT } from '../src/model.js';
+import { defaults, clampCrop, cropGeometry, imageRect, shuffleStyle, restoreState, WIDTH, HEIGHT } from '../src/model.js';
 test('crop always covers the frame for portrait, landscape, and extreme drags', () => {
   for (const [w,h] of [[4000,2000],[1000,4000],[1000,1000],[20,8000]]) {
     for (const zoom of [1,1.5,6]) for (const x of [-1e6,0,1e6]) for (const y of [-1e6,0,1e6]) {
@@ -24,5 +24,34 @@ test('shuffle never repeats the current visible event style', () => {
 });
 test('restoration validates saved options without losing entered text', () => {
   const state = restoreState({version:1, template:'effect', stroke:'bad', left:'My event', crop:{zoom:99,x:Infinity,y:NaN}});
-  assert.equal(state.template,'center'); assert.equal(state.left,'My event'); assert.deepEqual(state.crop,{zoom:6,x:0,y:0});
+  assert.equal(state.template,'center'); assert.equal(state.left,'My event'); assert.deepEqual(state.crop,{zoom:6,x:0,y:0,angle:0});
+});
+
+
+test('rotated crop covers every frame corner after extreme drags and zoom changes', () => {
+  for (const [width, height] of [[4000,2000],[1000,4000],[1000,1000],[30,8000]]) {
+    for (const angle of [-45,-31,-.1,0,.1,22,45]) for (const zoom of [1,1.5,6]) {
+      for (const x of [-1e6,0,1e6]) for (const y of [-1e6,0,1e6]) {
+        const c = cropGeometry({angle,zoom,x,y},width,height);
+        const cosine = Math.cos(c.radians), sine = Math.sin(c.radians);
+        for (const [frameX,frameY] of [[0,0],[WIDTH,0],[WIDTH,HEIGHT],[0,HEIGHT]]) {
+          const dx=frameX-WIDTH/2-c.x, dy=frameY-HEIGHT/2-c.y;
+          const imageX=cosine*dx+sine*dy, imageY=-sine*dx+cosine*dy;
+          assert.ok(Math.abs(imageX)<=c.width/2+1e-7);
+          assert.ok(Math.abs(imageY)<=c.height/2+1e-7);
+        }
+      }
+    }
+  }
+});
+test('rotation and gradient choices survive draft restoration and shuffle',()=>{
+ const state={...defaults(),imageKind:'upload',gradient:false,crop:{zoom:2,x:5,y:-3,angle:-23.4}};
+ const restored=restoreState(JSON.parse(JSON.stringify(state)));
+ assert.equal(restored.gradient,false);assert.deepEqual(restored.crop,state.crop);
+ const shuffled=shuffleStyle(restored,()=>.7);assert.equal(shuffled.gradient,false);assert.deepEqual(shuffled.crop,state.crop);
+});
+test('fresh and legacy sample drafts start empty without demo text or imagery',()=>{
+ assert.equal(defaults().imageKind,'empty');assert.equal(defaults().left,'');
+ const restored=restoreState({version:1,imageKind:'sample',left:'US Open week',archiveText:'Demo',crop:{zoom:2,x:3,y:4}});
+ assert.equal(restored.imageKind,'empty');assert.equal(restored.left,'');assert.equal(restored.archiveText,'');assert.deepEqual(restored.crop,defaults().crop);
 });

@@ -13,21 +13,21 @@ let cropDraft = null;
 let templateCanvases = [];
 const output = document.createElement('canvas');
 const imageAttributes = filename => `./assets/${filename}`;
-function iconHTML(name) { return name === 'refresh' ? '<span class="refresh-icon" aria-hidden="true">↻</span>' : `<img src="${imageAttributes(icons[name])}" alt="">`; }
+function iconHTML(name) {
+  const icon = name === 'refresh' ? '<span class="refresh-icon" aria-hidden="true">↻</span>' : `<img src="${imageAttributes(icons[name])}" alt="">`;
+  return `<span class="action-icon" aria-hidden="true">${icon}</span>`;
+}
 function escapeHTML(text) { return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function showToast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
 function persist() {
-  try { localStorage.setItem('hybrd-state-v1', JSON.stringify(state)); } catch { $('draft-status').textContent = 'Draft storage unavailable'; }
-  clearTimeout(saveTimer); $('draft-status').textContent = 'Saving on this device…';
+  try { localStorage.setItem('hybrd-state-v1', JSON.stringify(state)); } catch { /* IndexedDB remains available when localStorage is blocked. */ }
+  clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDraft, 180);
 }
 function saveDraft() {
   clearTimeout(saveTimer);
   const snapshot = { state: structuredClone(state), photoBlob };
-  saveChain = saveChain.catch(() => {}).then(() => writeRecord('draft', snapshot)).then(() => {
-    $('draft-status').textContent = 'Saved on this device';
-  }).catch(() => {
-    $('draft-status').textContent = 'Could not save draft';
+  saveChain = saveChain.catch(() => {}).then(() => writeRecord('draft', snapshot)).catch(() => {
     showToast('Browser storage is unavailable or full. Keep this page open to retain your image.');
   });
   return saveChain;
@@ -54,23 +54,23 @@ function updateControls() {
   updateSegments();
   const archive = state.template === 'archive';
   $('archive-options').hidden = !archive; $('event-options').hidden = archive;
-  $('stroke-note').hidden = state.template !== 'center';
+  $('stroke-row').hidden = state.template === 'center';
+  $('gradient-toggle').setAttribute('aria-checked', String(state.gradient));
+  $('gradient-toggle').querySelector('.switch-label').textContent = state.gradient ? 'On' : 'Off';
   $('tag-fields').hidden = state.textMode !== 'tags'; $('sentence-field').hidden = state.textMode !== 'sentence';
-  const bindings = { 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText', 'post-caption': 'caption', 'post-location': 'location' };
+  const bindings = { 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText' };
   for (const [id, key] of Object.entries(bindings)) if ($(id).value !== state[key]) $(id).value = state[key];
 }
 function drawAll() {
-  if (!art || !photo) return;
+  if (!art) return;
   render($('artwork'), state, photo, art);
   for (const { canvas, template, button } of templateCanvases) {
-    const sampleState = { ...state, template };
-    const samplePhoto = state.imageKind === 'sample' ? sampleImages[template === 'archive' ? 'archive' : 'event'] : photo;
-    render(canvas, sampleState, samplePhoto, art, 300);
+    render(canvas, { ...state, template }, photo, art, 300);
     button.classList.toggle('selected', state.template === template);
     button.setAttribute('aria-pressed', String(state.template === template));
     button.querySelector('.selection').innerHTML = state.template === template ? '<img src="./assets/ff0ab.svg" alt="">' : '';
   }
-  $('image-note').textContent = state.imageKind === 'sample' ? 'Sample image · Upload yours' : 'Your photo';
+  $('crop-button').disabled = !photo;
   if (state.step === 'preview') renderPreview();
 }
 function toolbar() {
@@ -83,19 +83,19 @@ function toolbar() {
   for (const [name, label] of actions) {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'action-button' + (['next', 'save'].includes(name) ? ' primary' : '');
-    button.innerHTML = iconHTML(name) + `<span>${label}</span>`; button.dataset.action = name;
+    button.innerHTML = iconHTML(name) + `<span class="action-label">${label}</span>`; button.dataset.action = name;
     button.setAttribute('aria-label', name === 'refresh' ? 'Refresh preview data' : label);
-    button.disabled = name === 'refresh' && syncBusy;
+    button.disabled = (name === 'refresh' && syncBusy) || (name === 'save' && !photo);
     button.onclick = () => action(name); $('toolbar').append(button);
   }
   // Upload remains available on the editor while Shuffle keeps its toolbar slot.
   if (state.step === 'customize') {
     const upload = document.createElement('button'); upload.type = 'button'; upload.className = 'text-button';
-    upload.id = 'change-photo'; upload.textContent = 'Change photo'; upload.onclick = () => action('upload');
+    upload.id = 'change-photo'; upload.textContent = photo ? 'Change photo' : 'Upload photo'; upload.onclick = () => action('upload');
     $('art-meta-upload')?.remove();
     const wrapper = document.createElement('span'); wrapper.id = 'art-meta-upload'; wrapper.append(upload);
-    $('image-note').hidden = true; $('art-section').querySelector('.art-meta').append(wrapper);
-  } else { $('art-meta-upload')?.remove(); $('image-note').hidden = false; }
+    $('art-section').querySelector('.art-meta').append(wrapper);
+  } else { $('art-meta-upload')?.remove();  }
 }
 function showStep(step, { refresh = true } = {}) {
   state.step = step; $('app').classList.toggle('preview-mode', step === 'preview'); $('app').classList.toggle('customize-mode', step === 'customize');
@@ -119,7 +119,7 @@ function resetSettings() {
 }
 let pendingUploadReset = false;
 async function action(name) {
-  if (!art || !photo) return;
+  if (!art) return;
   if (name === 'back') {
     if (state.step === 'preview') return showStep('customize');
     const keep = await askKeep(); if (keep === null) return;
@@ -133,7 +133,7 @@ async function action(name) {
     $('file-input').value = ''; $('file-input').click();
   }
   if (name === 'shuffle') {
-    state = shuffleStyle(state); selectSample(); updateControls(); drawAll(); toolbar(); persist();
+    state = shuffleStyle(state); updateControls(); drawAll(); toolbar(); persist();
     showToast('Style shuffled. Your text is preserved.');
   }
   if (name === 'next') showStep('customize');
@@ -141,8 +141,6 @@ async function action(name) {
   if (name === 'refresh') refreshProfile();
   if (name === 'save') await exportJPEG();
 }
-let sampleImages = {};
-function selectSample() { if (state.imageKind === 'sample') photo = sampleImages[state.template === 'archive' ? 'archive' : 'event']; }
 function buildTemplates() {
   for (const template of ['center', 'top', 'bottom', 'archive']) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'template-card';
@@ -151,7 +149,7 @@ function buildTemplates() {
     const selection = document.createElement('span'); selection.className = 'selection'; selection.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span'); label.className = 'template-name'; label.textContent = names[template];
     button.append(canvas, selection, label);
-    button.onclick = () => { state.template = template; selectSample(); drawAll(); persist(); };
+    button.onclick = () => { state.template = template; updateControls(); drawAll(); persist(); };
     $(template === 'archive' ? 'archive-templates' : 'event-templates').append(button);
     templateCanvases.push({ button, canvas, template });
   }
@@ -176,11 +174,12 @@ async function fileChanged(event) {
     if (pendingUploadReset) resetSettings();
     if (photoURL) URL.revokeObjectURL(photoURL);
     photo = nextPhoto; photoURL = nextURL; photoBlob = nextBlob;
-    state.imageKind = 'upload'; state.crop = { zoom: 1, x: 0, y: 0 };
-    drawAll(); updateControls(); persist(); await saveDraft(); openCrop();
+    state.imageKind = 'upload'; state.crop = { zoom: 1, x: 0, y: 0, angle: 0 };
+    drawAll(); updateControls(); toolbar(); persist(); await saveDraft(); openCrop();
   } catch (error) { if (url && url !== photoURL) URL.revokeObjectURL(url); showToast(error.message || 'This image format is not supported. Try a JPEG or PNG.'); }
 }
 async function exportJPEG() {
+  if (!photo) return showToast('Upload a photo before saving.');
   try {
     render(output, state, photo, art, 1000);
     const blob = await new Promise(resolve => output.toBlob(resolve, 'image/jpeg', .95));
@@ -198,32 +197,54 @@ async function exportJPEG() {
 function croppedArtwork() { render(output, state, photo, art, 1000); return output.toDataURL('image/jpeg', .94); }
 function avatar() { return profile?.avatar ? `${apiURL('/api/image')}?url=${encodeURIComponent(profile.avatar)}` : './assets/60487.svg'; }
 function cachedImage(url) { return profile?.images?.[url] || `${apiURL('/api/image')}?url=${encodeURIComponent(url)}`; }
+function instagramIcon(name) {
+  const paths = {
+    home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
+    search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
+    add: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 7v10M7 12h10"/>',
+    reels: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18M8 3l4 6m3-6 4 6"/><path d="m10 12 5 3-5 3Z"/>',
+    chevron: '<path d="m7 10 5 5 5-5"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+  };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
+}
+function instagramBottomNav(avatarURL) {
+  return `<div class="ig-bottom-nav" aria-hidden="true">${instagramIcon('home')}${instagramIcon('search')}${instagramIcon('add')}${instagramIcon('reels')}<img src="${escapeHTML(avatarURL)}" class="ig-nav-avatar" alt=""></div>`;
+}
 function renderPreview() {
-  const main = state.previewTab === 'main'; $('instagram-main').hidden = !main; $('instagram-post').hidden = main; $('post-fields').hidden = main;
+  const main = state.previewTab === 'main'; $('instagram-main').hidden = !main; $('instagram-post').hidden = main;
   updateSyncStatus();
   const dataURL = croppedArtwork();
   const count = value => value === null || value === undefined ? '—' : typeof value === 'number' ? value.toLocaleString('en-US') : value;
   const avatarURL = profile?.images?.[profile?.avatar] || avatar();
   const avatarHTML = `<img class="ig-avatar" src="${escapeHTML(avatarURL)}" alt="HYBRD profile picture">`;
+  const navigation = instagramBottomNav(avatarURL);
   if (main) {
     const media = profile?.media || [];
     const tiles = media.slice(0, 11).map(item => `<div class="ig-grid-tile"><img loading="lazy" src="${escapeHTML(cachedImage(item.thumbnail))}" alt="Existing Instagram post${item.pinned ? ' (pinned)' : ''}"></div>`).join('');
-    const placeholders = Array.from({ length: Math.max(0, 5 - media.length) }, () => '<div class="ig-grid-tile ig-unavailable">Post unavailable</div>').join('');
-    $('instagram-main').innerHTML = `<div class="ig-profile-heading"><span>hybrd.studios</span><img src="./assets/2d0ad.svg" alt=""></div>
+    const placeholders = Array.from({ length: Math.max(0, 5 - media.length) }, () => '<div class="ig-grid-tile ig-unavailable" aria-label="Existing post unavailable"></div>').join('');
+    $('instagram-main').innerHTML = `<div class="ig-profile-heading"><span class="ig-account-name">hybrd.studios ${instagramIcon('chevron')}</span><span class="ig-heading-icons" aria-hidden="true">${instagramIcon('add')}<img src="./assets/2d0ad.svg" alt=""></span></div>
       <div class="ig-account-row">${avatarHTML}<div class="ig-stats"><div><strong>${escapeHTML(count(profile?.posts))}</strong><span>posts</span></div><div><strong>${escapeHTML(count(profile?.followers))}</strong><span>followers</span></div><div><strong>${escapeHTML(count(profile?.following))}</strong><span>following</span></div></div></div>
-      <div class="ig-bio"><div class="ig-name">${escapeHTML(profile?.name || 'HYBRD')}</div>${escapeHTML(profile?.bio || (profile ? '' : 'Profile data unavailable'))}${profile?.website ? `<a href="${escapeHTML(profile.website)}" target="_blank" rel="noopener noreferrer">${escapeHTML(profile.website.replace(/^https?:\/\//, ''))}</a>` : ''}</div>
-      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span></div><div class="ig-tabs" aria-hidden="true"><img src="./assets/8776c.svg" alt=""><img src="./assets/9ed5c.svg" alt=""><img src="./assets/b4202.svg" alt=""></div>
-      <div class="ig-grid"><div class="ig-grid-tile new-post"><img src="${dataURL}" alt="Your new post in the profile grid"><span class="new-label">Your post</span></div>${tiles}${placeholders}</div>
-      <p class="ig-grid-note">${media.length ? 'Your image is shown in the first slot. Pinned posts and Instagram crop settings can change its final position.' : 'Existing posts were not returned by Instagram. Empty tiles do not represent the current feed.'}</p>`;
+      <div class="ig-bio"><div class="ig-name">${escapeHTML(profile?.name || 'HYBRD')}</div>${profile?.bio ? escapeHTML(profile.bio) : ''}${profile?.website ? `<a href="${escapeHTML(profile.website)}" target="_blank" rel="noopener noreferrer">${escapeHTML(profile.website.replace(/^https?:\/\//, ''))}</a>` : ''}</div>
+      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span><span class="ig-suggested">⌄</span></div>
+      <div class="ig-tabs" aria-hidden="true"><span class="ig-tab-active"><img src="./assets/8776c.svg" alt=""></span><span><img src="./assets/9ed5c.svg" alt=""></span><span><img src="./assets/b4202.svg" alt=""></span></div>
+      <div class="ig-grid"><button class="ig-grid-tile new-post" type="button" aria-label="Open new post"><img src="${dataURL}" alt="Your image in the profile grid"></button>${tiles}${placeholders}</div>${navigation}`;
+    $('instagram-main').querySelector('.new-post').onclick = () => {
+      state.previewTab = 'post'; updateSegments(); renderPreview(); persist();
+    };
   } else {
-    $('instagram-post').innerHTML = `<div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios${state.location ? `<small>${escapeHTML(state.location)}</small>` : ''}</div><img src="./assets/2d0ad.svg" alt=""></div>
+    $('instagram-post').innerHTML = `<div class="ig-detail-nav"><button class="ig-detail-back" aria-label="Back to profile" type="button"><img src="./assets/8c30f.svg" alt=""></button><div><span class="ig-detail-account">HYBRD.STUDIOS</span><strong>Posts</strong></div><span class="ig-nav-spacer"></span></div>
+      <div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios</div><span class="ig-post-menu" aria-hidden="true">${instagramIcon('more')}</span></div>
       <div class="ig-post-image"><img src="${dataURL}" alt="Your full image in the post preview"></div>
-      <div class="ig-post-actions" aria-hidden="true"><img src="./assets/f6e7d.svg" alt=""><img src="./assets/216f4.svg" alt=""><img src="./assets/f3b4e.svg" alt=""><img src="./assets/5a012.svg" alt=""><img src="./assets/026c7.svg" alt=""></div>
-      <div class="ig-caption"><span class="new-post-note">New post preview · no engagement yet</span>${state.caption ? `<span class="caption-username">hybrd.studios</span>${escapeHTML(state.caption)}` : ''}</div>`;
+      <div class="ig-post-actions" aria-hidden="true"><img src="./assets/f6e7d.svg" alt=""><img src="./assets/216f4.svg" alt=""><img src="./assets/5a012.svg" alt=""><img src="./assets/026c7.svg" alt=""></div>
+      ${state.caption ? `<div class="ig-caption"><strong>hybrd.studios</strong> ${escapeHTML(state.caption)}</div>` : ''}${navigation}`;
+    $('instagram-post').querySelector('.ig-detail-back').onclick = () => {
+      state.previewTab = 'main'; updateSegments(); renderPreview(); persist();
+    };
   }
   for (const element of document.querySelectorAll('.instagram img')) element.onerror = () => {
-    if (element.classList.contains('ig-avatar')) { element.onerror = null; element.src = './assets/60487.svg'; }
-    else if (element.closest('.ig-grid-tile')) { element.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Image unavailable', className: 'ig-unavailable' })); }
+    if (element.classList.contains('ig-avatar') || element.classList.contains('ig-nav-avatar')) { element.onerror = null; element.src = './assets/60487.svg'; }
+    else if (element.closest('.ig-grid-tile')) { element.replaceWith(Object.assign(document.createElement('span'), { className: 'ig-unavailable' })); }
   };
 }
 function updateSyncStatus() {
@@ -255,10 +276,15 @@ async function refreshProfile() {
   finally { syncBusy = false; toolbar(); if (state.step === 'preview') renderPreview(); }
 }
 function openCrop() {
-  cropDraft = { ...state.crop }; $('zoom').value = cropDraft.zoom; $('crop-dialog').showModal(); drawCrop();
+  if (!photo) return showToast('Upload a photo to adjust the crop.');
+  cropDraft = { ...state.crop }; $('crop-dialog').showModal(); drawCrop();
 }
 function drawCrop() {
-  cropDraft = clampCrop(cropDraft, photo.naturalWidth, photo.naturalHeight); $('zoom').value = cropDraft.zoom;
+  cropDraft = clampCrop(cropDraft, photo.naturalWidth, photo.naturalHeight);
+  $('rotation').value = cropDraft.angle;
+  const angle = Math.abs(cropDraft.angle) < .05 ? 0 : Math.round(cropDraft.angle * 10) / 10;
+  $('rotation-value').textContent = `${angle > 0 ? '+' : ''}${angle}°`;
+  $('rotation').setAttribute('aria-valuetext', `${angle} degrees`);
   render($('crop-canvas'), { ...state, crop: cropDraft }, photo, art, 1000, false);
 }
 function finishCrop(save) {
@@ -267,7 +293,7 @@ function finishCrop(save) {
 }
 function zoomAt(value, x = WIDTH / 2, y = HEIGHT / 2) {
   const zoom = Math.max(1, Math.min(6, value)); const factor = zoom / cropDraft.zoom;
-  cropDraft = { zoom, x: x - WIDTH / 2 - (x - WIDTH / 2 - cropDraft.x) * factor,
+  cropDraft = { ...cropDraft, zoom, x: x - WIDTH / 2 - (x - WIDTH / 2 - cropDraft.x) * factor,
     y: y - HEIGHT / 2 - (y - HEIGHT / 2 - cropDraft.y) * factor };
   drawCrop();
 }
@@ -278,8 +304,7 @@ function center(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 function attachCrop() {
   $('crop-button').onclick = openCrop; $('crop-done').onclick = () => finishCrop(true); $('crop-cancel').onclick = () => finishCrop(false);
   $('crop-dialog').oncancel = event => { event.preventDefault(); finishCrop(false); };
-  $('crop-reset').onclick = () => { cropDraft = { zoom: 1, x: 0, y: 0 }; drawCrop(); };
-  $('zoom').oninput = event => zoomAt(Number(event.target.value));
+  $('rotation').oninput = event => { cropDraft.angle = Number(event.target.value); drawCrop(); };
   const frame = $('crop-frame');
   frame.onpointerdown = event => { if (event.button && event.pointerType === 'mouse') return; frame.setPointerCapture(event.pointerId); pointers.set(event.pointerId, point(event)); };
   frame.onpointermove = event => {
@@ -308,25 +333,31 @@ async function initialize() {
     const storedState = (() => { try { return JSON.parse(localStorage.getItem('hybrd-state-v1')); } catch { return null; } })();
     const draft = await readRecord('draft').catch(() => null); state = restoreState(storedState || draft?.state);
     profile = await readRecord('profile').catch(() => null);
-    [art, sampleImages.event, sampleImages.archive] = await Promise.all([loadArt(), loadImage('./assets/87ae4.png'), loadImage('./assets/579bb.png')]);
+    art = await loadArt();
     if (state.imageKind === 'upload' && draft?.photoBlob) {
       photoBlob = draft.photoBlob; photoURL = URL.createObjectURL(photoBlob);
-      try { photo = await loadImage(photoURL); } catch { state.imageKind = 'sample'; photoBlob = null; }
-    } else state.imageKind = 'sample';
-    selectSample();
+      try { photo = await loadImage(photoURL); } catch { state.imageKind = 'empty'; photoBlob = null; }
+    } else state.imageKind = 'empty';
     buildTemplates();
     segments('stroke-control', 'stroke', [['lined', 'Lined'], ['filled', 'Filled']]);
     segments('color-control', 'color', [['white', 'White'], ['black', 'Black']]);
     segments('text-control', 'textMode', [['none', 'No text'], ['tags', 'Tag text'], ['sentence', 'Sentences']]);
     segments('position-control', 'archivePosition', [['top', 'Top'], ['center', 'Center']]);
     segments('preview-tabs', 'previewTab', [['main', 'Main'], ['post', 'Post']]);
-    for (const [id, key] of Object.entries({ 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText', 'post-caption': 'caption', 'post-location': 'location' })) {
+    for (const [id, key] of Object.entries({ 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText' })) {
       $(id).oninput = event => { state[key] = event.target.value; drawAll(); persist(); };
     }
+    $('gradient-toggle').onclick = () => { state.gradient = !state.gradient; updateControls(); drawAll(); persist(); };
     $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step);
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (button && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        button.animate([{ filter: 'brightness(1.45)' }, { filter: 'brightness(1)' }], { duration: 220 });
+      }
+    });
     window.addEventListener('pagehide', () => { try { localStorage.setItem('hybrd-state-v1', JSON.stringify(state)); } catch {} saveDraft(); });
   } catch (error) {
-    $('draft-status').textContent = 'Could not open editor'; showToast('The editor could not load. Refresh this page to try again.'); console.error(error);
+    showToast('The editor could not load. Refresh this page to try again.'); console.error(error);
   }
 }
 initialize();
