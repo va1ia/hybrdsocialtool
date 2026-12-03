@@ -1,0 +1,118 @@
+import { WIDTH, HEIGHT, imageRect } from './model.js';
+const loaded = new Map();
+export function loadImage(url) {
+  if (!loaded.has(url)) loaded.set(url, new Promise((resolve, reject) => {
+    const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { loaded.delete(url); reject(new Error('This image could not be opened. Try a JPEG, PNG, or WebP image.')); }; image.src = url;
+  }));
+  return loaded.get(url);
+}
+export async function loadArt() {
+  const [wordmark, lined, filled, archiveLined, archiveFilled] = await Promise.all(
+    ['31ad6.svg', '611b6.svg', '54b76.svg', '74cb5.svg', 'd3e37.svg'].map(name => loadImage('/assets/' + name)));
+  await Promise.all([document.fonts.load('400 25px "Albert Sans"'), document.fonts.load('300 42px "Albert Sans"')]);
+  return { wordmark, lined, filled, archiveLined, archiveFilled };
+}
+const tintCache = new WeakMap();
+function tinted(image, color) {
+  if (color === 'white') return image;
+  if (!tintCache.has(image)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(image.naturalWidth * 4); canvas.height = Math.ceil(image.naturalHeight * 4);
+    const context = canvas.getContext('2d'); context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    context.globalCompositeOperation = 'source-in'; context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
+    tintCache.set(image, canvas);
+  }
+  return tintCache.get(image);
+}
+function drawAsset(ctx, image, x, y, width, height, color) {
+  ctx.drawImage(tinted(image, color), x, y, width, height);
+}
+function wrap(ctx, text, maxWidth) {
+  const lines = [];
+  for (const paragraph of String(text).split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (ctx.measureText(word).width > maxWidth) {
+        if (line) { lines.push(line); line = ''; }
+        let chunk = '';
+        for (const char of word) {
+          if (ctx.measureText(chunk + char).width > maxWidth) { lines.push(chunk); chunk = ''; }
+          chunk += char;
+        }
+        line = chunk;
+      } else if (line && ctx.measureText(line + ' ' + word).width > maxWidth) { lines.push(line); line = word; }
+      else line += (line ? ' ' : '') + word;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+function paragraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, centered = false, weight = 400 }) {
+  let lines;
+  do {
+    ctx.font = `${weight} ${fontSize}px "Albert Sans"`; lines = wrap(ctx, text, width);
+    if (lines.length * lineHeight <= maxHeight || fontSize <= 12) break;
+    fontSize -= 1; lineHeight = fontSize * 1.2;
+  } while (fontSize > 11);
+  const total = lines.length * lineHeight;
+  let top = centered ? y - total / 2 : y;
+  for (const line of lines) { ctx.fillText(line, x, top); top += lineHeight; }
+}
+export function render(canvas, state, photo, art, pixels = 1000, overlays = true) {
+  const height = Math.round(pixels * HEIGHT / WIDTH);
+  if (canvas.width !== pixels || canvas.height !== height) { canvas.width = pixels; canvas.height = height; }
+  const ctx = canvas.getContext('2d'); ctx.setTransform(pixels / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#292929'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  if (photo) {
+    const rect = imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(photo, rect.x, rect.y, rect.width, rect.height);
+  }
+  if (!overlays) return;
+  const color = state.color;
+  ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
+  if (state.template === 'archive') {
+    ctx.save(); ctx.fillStyle = color === 'white' ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
+    ctx.textAlign = 'center';
+    paragraph(ctx, state.archiveText,
+      { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
+    const logo = state.stroke === 'lined' ? art.archiveLined : art.archiveFilled;
+    const width = state.stroke === 'lined' ? 46.394 : 45.532;
+    drawAsset(ctx, logo, (WIDTH - width) / 2, 680, width, 72, color);
+    return;
+  }
+  const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
+  const hasTags = state.textMode === 'tags' && [state.left, state.center, state.right].some(t => t.trim());
+  const textAtTop = state.template === 'bottom';
+  if (hasTags || hasSentence) {
+    ctx.save();
+    const gradient = ctx.createLinearGradient(0, textAtTop ? 0 : 650, 0, textAtTop ? 142 : HEIGHT);
+    const rgb = color === 'white' ? '0,0,0' : '255,255,255';
+    gradient.addColorStop(0, `rgba(${rgb},${textAtTop ? '.60' : '0'})`);
+    gradient.addColorStop(1, `rgba(${rgb},${textAtTop ? '0' : '.70'})`);
+    ctx.fillStyle = gradient; ctx.fillRect(0, textAtTop ? 0 : 650, WIDTH, 142); ctx.restore();
+  }
+  const wordmarkWidth = state.template === 'center' ? 550.8 : 558.6;
+  const wordmarkHeight = wordmarkWidth * 75.0655 / 558.6;
+  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2 + 5;
+  if (state.template === 'center' && hasSentence) wordmarkY = 334.19;
+  drawAsset(ctx, art.wordmark, (WIDTH - wordmarkWidth) / 2, wordmarkY, wordmarkWidth, wordmarkHeight, color);
+  if (state.template !== 'center') {
+    const height = state.stroke === 'lined' ? 119.963 : 122.235;
+    drawAsset(ctx, art[state.stroke], 267.35, (HEIGHT - height) / 2, 77.3, height, color);
+  }
+  ctx.fillStyle = color === 'white' ? '#fff' : '#000';
+  if (hasTags) {
+    const positions = [{ text: state.left, x: 21.13, align: 'left', max: 185 }, { text: state.center, x: 306, align: 'center', max: 160 }, { text: state.right, x: 592.36, align: 'right', max: 185 }];
+    for (const { text, x, align, max } of positions) {
+      let size = 25; ctx.font = `400 ${size}px "Albert Sans"`;
+      while (ctx.measureText(text).width > max && size > 10) { size -= .5; ctx.font = `400 ${size}px "Albert Sans"`; }
+      ctx.textAlign = align; ctx.fillText(text, x, textAtTop ? 12 : 744, max);
+    }
+  }
+  if (hasSentence) {
+    ctx.textAlign = 'center';
+    paragraph(ctx, state.sentence, { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
+      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76 });
+  }
+}

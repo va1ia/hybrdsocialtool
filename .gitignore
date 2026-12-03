@@ -1,0 +1,6 @@
+dist/
+site.tar.gz
+node_modules/
+.DS_Store
+.openai/local/
+artifacts/

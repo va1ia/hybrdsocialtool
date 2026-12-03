@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#191919">
+  <meta name="description" content="Create HYBRD event and archive images. Customize, crop, preview, and save.">
+  <meta name="robots" content="noindex, nofollow">
+  <title>HYBRD Social Studio</title>
+  <link rel="icon" href="/assets/60487.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/AlbertSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/src/app.js"></script>
+</head>
+<body>
+  <main id="app" aria-label="HYBRD Social Studio">
+    <nav id="toolbar" class="toolbar" aria-label="Editor actions"></nav>
+    <div id="workspace" class="workspace">
+      <section id="art-section" class="art-section" aria-label="Your image">
+        <div class="art-stage"><canvas id="artwork" aria-label="Live image preview"></canvas></div>
+        <div class="art-meta"><button id="crop-button" class="text-button">Adjust crop</button><span id="image-note">Sample image</span></div>
+      </section>
+      <section id="templates-panel" class="templates-panel" aria-labelledby="templates-heading">
+        <h1 id="templates-heading">Choose a template</h1>
+        <h2 class="category-label">Event</h2>
+        <div class="template-grid" id="event-templates"></div>
+        <h2 class="category-label archive-label">Archive</h2>
+        <div class="template-grid" id="archive-templates"></div>
+      </section>
+      <section id="customize-panel" class="customize-panel" aria-labelledby="customize-heading" hidden>
+        <h1 id="customize-heading">Customize</h1>
+        <div class="setting-row"><span id="stroke-label">Logo stroke</span><div id="stroke-control" class="segments" role="group" aria-labelledby="stroke-label"></div></div>
+        <p id="stroke-note" class="control-note" hidden>Monogram style applies to the top and bottom layouts.</p>
+        <div class="setting-row"><span id="color-label">Color theme</span><div id="color-control" class="segments" role="group" aria-labelledby="color-label"></div></div>
+        <div id="archive-options" hidden>
+          <div class="setting-row"><span id="position-label">Text position</span><div id="position-control" class="segments" role="group" aria-labelledby="position-label"></div></div>
+          <label class="textarea-label" for="archive-text">Text</label><textarea id="archive-text" rows="4" maxlength="700" placeholder="Write your archive text"></textarea>
+        </div>
+        <div id="event-options">
+          <span class="field-title" id="text-mode-label">Text</span><div id="text-control" class="segments full" role="group" aria-labelledby="text-mode-label"></div>
+          <div id="tag-fields" class="tag-fields">
+            <label class="inline-field"><span>Left</span><input id="left-text" maxlength="100" placeholder="Event name" autocomplete="off"></label>
+            <label class="inline-field"><span>Center <small>(optional)</small></span><input id="center-text" maxlength="100" placeholder="Location" autocomplete="off"></label>
+            <label class="inline-field"><span>Right</span><input id="right-text" maxlength="100" placeholder="@partner" autocomplete="off"></label>
+          </div>
+          <div id="sentence-field" hidden><label class="textarea-label" for="sentence-text">Sentence</label><textarea id="sentence-text" rows="4" maxlength="700" placeholder="Write a thank-you, a note, or a short story"></textarea></div>
+        </div>
+      </section>
+      <section id="preview-panel" class="preview-panel" aria-labelledby="preview-heading" hidden>
+        <div class="preview-heading"><h1 id="preview-heading">Preview</h1><div id="preview-tabs" class="segments" role="group" aria-label="Preview view"></div></div>
+        <div id="sync-status" class="sync-status" role="status" aria-live="polite"></div>
+        <div id="instagram-main" class="instagram" hidden></div>
+        <div id="instagram-post" class="instagram" hidden></div>
+        <div id="post-fields" class="post-fields" hidden>
+          <label class="textarea-label" for="post-location">Post location <small>(optional)</small></label><input id="post-location" maxlength="120" placeholder="Add a location">
+          <label class="textarea-label" for="post-caption">Caption <small>(optional)</small></label><textarea id="post-caption" rows="3" maxlength="2200" placeholder="Write a caption for this preview"></textarea>
+          <p class="control-note">Location and caption are for the preview only. Your JPEG contains the image.</p>
+        </div>
+        <p class="preview-disclaimer">Visual preview only. Instagram may crop images differently across devices. Nothing is published.</p>
+      </section>
+    </div>
+    <footer class="app-footer"><span>HYBRD Social Studio</span><span id="draft-status" role="status" aria-live="polite">Opening draft…</span></footer>
+  </main>
+  <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
+  <dialog id="keep-dialog" class="keep-dialog" aria-labelledby="keep-title">
+    <h2 id="keep-title">Keep your edits?</h2><p>Keep your text and style settings when changing the template or photo, or start with the default settings.</p>
+    <div class="dialog-actions"><button id="keep-edits" class="primary-button">Keep edits</button><button id="reset-edits" class="secondary-button">Reset everything</button><button id="cancel-navigation" class="text-button">Cancel</button></div>
+  </dialog>
+  <dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title">
+    <div class="crop-header"><button id="crop-cancel" class="text-button">Cancel</button><h2 id="crop-title">Adjust crop</h2><button id="crop-done" class="text-button bright">Done</button></div>
+    <p class="crop-hint">Drag to position · Pinch to zoom</p>
+    <div id="crop-frame" class="crop-frame" tabindex="0" role="application" aria-label="Crop image. Use arrow keys to move, plus and minus to zoom."><canvas id="crop-canvas"></canvas><div class="crop-grid" aria-hidden="true"></div></div>
+    <div class="crop-tools"><label for="zoom">Zoom</label><input id="zoom" type="range" min="1" max="6" step="0.01" value="1"><button id="crop-reset" class="text-button">Reset</button></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>This editor needs JavaScript to create and save images.</noscript>
+</body>
+</html>
