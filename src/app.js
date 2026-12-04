@@ -5,7 +5,7 @@ import { apiURL } from './paths.js';
 
 const $ = id => document.getElementById(id);
 const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', archive: 'Archive' };
-const icons = { upload: '65242.svg', shuffle: '03fa7.svg', preview: '202e0.svg', next: '20dbf.svg', back: '8c30f.svg', save: 'ad399.svg' };
+const icons = { upload: '65242.svg', shuffle: '03fa7.svg', preview: '202e0.svg', next: '20dbf.svg', back: '8c30f.svg', save: 'ad399.svg', refresh: '216e9.svg' };
 let state = defaults();
 let art, photo, photoBlob = null, photoURL = null, profile = null;
 let syncBusy = false, syncError = '', saveTimer, saveChain = Promise.resolve(), toastTimer;
@@ -14,7 +14,7 @@ let templateCanvases = [];
 const output = document.createElement('canvas');
 const imageAttributes = filename => `./assets/${filename}`;
 function iconHTML(name) {
-  const icon = name === 'refresh' ? '<span class="refresh-icon" aria-hidden="true">↻</span>' : `<img src="${imageAttributes(icons[name])}" alt="">`;
+  const icon = `<img src="${imageAttributes(icons[name])}" alt="">`;
   return `<span class="action-icon" aria-hidden="true">${icon}</span>`;
 }
 function escapeHTML(text) { return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -34,6 +34,7 @@ function saveDraft() {
 }
 function segments(id, key, entries) {
   const parent = $(id); parent.replaceChildren();
+  parent.style.setProperty('--segment-count', entries.length);
   for (const [value, label] of entries) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
     button.setAttribute('aria-pressed', String(state[key] === value)); button.dataset.value = value;
@@ -47,7 +48,9 @@ function segments(id, key, entries) {
 }
 function updateSegments() {
   for (const [id, key] of [['stroke-control', 'stroke'], ['color-control', 'color'], ['text-control', 'textMode'], ['position-control', 'archivePosition'], ['preview-tabs', 'previewTab']]) {
-    for (const button of $(id).querySelectorAll('button')) button.setAttribute('aria-pressed', String(state[key] === button.dataset.value));
+    const parent = $(id), buttons = [...parent.querySelectorAll('button')];
+    for (const button of buttons) button.setAttribute('aria-pressed', String(state[key] === button.dataset.value));
+    parent.style.setProperty('--selected-index', Math.max(0, buttons.findIndex(button => state[key] === button.dataset.value)));
   }
 }
 function updateControls() {
@@ -77,7 +80,7 @@ function toolbar() {
     ? [['upload', 'Upload'], ['shuffle', 'Shuffle'], ['preview', 'Preview'], ['next', 'Next']]
     : state.step === 'customize'
       ? [['back', 'Back'], ['shuffle', 'Shuffle'], ['preview', 'Preview'], ['save', 'Save']]
-      : [['back', 'Back'], ['shuffle', 'Shuffle'], ['refresh', syncBusy ? 'Refreshing' : syncError ? 'Retry' : 'Refresh'], ['save', 'Save']];
+      : [['back', 'Back'], ['shuffle', 'Shuffle'], ['refresh', syncBusy ? 'Refreshing' : 'Refresh'], ['save', 'Save']];
   $('toolbar').replaceChildren();
   for (const [name, label] of actions) {
     const button = document.createElement('button'); button.type = 'button';
@@ -96,13 +99,12 @@ function toolbar() {
     $('art-section').querySelector('.art-meta').append(wrapper);
   } else { $('art-meta-upload')?.remove();  }
 }
-function showStep(step, { refresh = true } = {}) {
+function showStep(step) {
   state.step = step; $('app').classList.toggle('preview-mode', step === 'preview'); $('app').classList.toggle('customize-mode', step === 'customize');
   $('art-section').hidden = step === 'preview'; $('templates-panel').hidden = step !== 'templates';
   $('customize-panel').hidden = step !== 'customize'; $('preview-panel').hidden = step !== 'preview';
   toolbar(); updateControls(); drawAll(); persist();
   window.scrollTo({ top: 0, behavior: 'instant' });
-  if (step === 'preview' && refresh) refreshProfile();
 }
 function askKeep() {
   return new Promise(resolve => {
@@ -116,7 +118,6 @@ function askKeep() {
 function resetSettings() {
   state = { ...defaults(), step: state.step, imageKind: state.imageKind, template: state.template };
 }
-let pendingUploadReset = false;
 async function action(name) {
   if (!art) return;
   if (name === 'back') {
@@ -125,10 +126,6 @@ async function action(name) {
     if (!keep) resetSettings(); showStep('templates');
   }
   if (name === 'upload') {
-    pendingUploadReset = false;
-    if (state.step === 'customize') {
-      const keep = await askKeep(); if (keep === null) return; pendingUploadReset = !keep;
-    }
     $('file-input').value = ''; $('file-input').click();
   }
   if (name === 'shuffle') {
@@ -169,7 +166,6 @@ async function fileChanged(event) {
       if (!nextBlob) throw new Error('This image could not be processed. Try a smaller JPEG.');
       nextURL = URL.createObjectURL(nextBlob); nextPhoto = await loadImage(nextURL); URL.revokeObjectURL(url);
     }
-    if (pendingUploadReset) resetSettings();
     if (photoURL) URL.revokeObjectURL(photoURL);
     photo = nextPhoto; photoURL = nextURL; photoBlob = nextBlob;
     state.imageKind = 'upload'; state.crop = { zoom: 1, x: 0, y: 0, angle: 0 };
@@ -247,11 +243,14 @@ function renderPreview() {
 }
 function updateSyncStatus() {
   const status = $('sync-status');
-  if (syncBusy) { status.innerHTML = '<strong>Refreshing public profile…</strong><span class="sync-detail">Your image preview stays available.</span>'; return; }
-  const date = profile?.fetchedAt ? new Date(profile.fetchedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  if (syncError) status.innerHTML = `<strong>${profile ? 'Could not refresh. Showing the last saved profile.' : 'Instagram data is temporarily unavailable.'}</strong>${date ? `<span class="sync-detail">Last synced ${escapeHTML(date)}</span>` : ''}<span class="sync-detail">Use Retry to try again.</span>`;
-  else if (profile) status.innerHTML = `<strong>${profile.missing?.length ? 'Public profile partially synced' : 'Public profile synced'}</strong><span class="sync-detail">${escapeHTML(date)}${profile.missing?.length ? ' · Unavailable: ' + escapeHTML(profile.missing.join(', ')) : ''}${profile.source === 'Apify' ? ' · via Apify' : ''}</span>`;
-  else status.innerHTML = '<strong>Profile has not been synced.</strong>';
+  const refreshedAt = profile?.fetchedAt ? new Date(profile.fetchedAt) : null;
+  const validDate = refreshedAt && Number.isFinite(refreshedAt.getTime());
+  const date = validDate ? refreshedAt.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '';
+  status.innerHTML = `<strong>Last refreshed: ${date ? `<time datetime="${escapeHTML(refreshedAt.toISOString())}">${escapeHTML(date)}</time>` : 'Never'}</strong>`;
+  if (syncBusy) status.innerHTML += '<span class="sync-detail">Refreshing… Your saved preview stays available.</span>';
+  else if (syncError) status.innerHTML += `<span class="sync-detail">Could not refresh. ${profile ? 'Showing the last saved profile.' : 'No saved profile is available.'} Use Refresh to try again.</span>`;
+  else if (profile?.missing?.length) status.innerHTML += `<span class="sync-detail">Unavailable: ${escapeHTML(profile.missing.join(', '))}</span>`;
+  else if (!profile) status.innerHTML += '<span class="sync-detail">Use Refresh to load the current public profile.</span>';
   status.innerHTML += '<a href="https://www.instagram.com/hybrd.studios/" target="_blank" rel="noopener noreferrer">Open current Instagram profile</a>';
 }
 async function refreshProfile() {
@@ -349,7 +348,7 @@ async function initialize() {
     $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step);
     document.addEventListener('click', event => {
       const button = event.target.closest('button');
-      if (button && !button.matches('.new-post') && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (button && !button.matches('.new-post, .segments button, .switch') && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         button.animate([{ filter: 'brightness(1.45)' }, { filter: 'brightness(1)' }], { duration: 220 });
       }
     });

@@ -58,6 +58,12 @@ function paragraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, ce
   let top = centered ? y - total / 2 : y;
   for (const line of lines) { ctx.fillText(line, x, top); top += lineHeight; }
 }
+function applyTextBackdrop(ctx, state) {
+  if (state.gradient && state.color === 'black') {
+    ctx.shadowColor = 'rgba(255,255,255,.45)';
+    ctx.shadowBlur = 3; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+}
 export function render(canvas, state, photo, art, pixels = 1000, overlays = true) {
   const height = Math.round(pixels * HEIGHT / WIDTH);
   if (canvas.width !== pixels || canvas.height !== height) { canvas.width = pixels; canvas.height = height; }
@@ -77,14 +83,17 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
       ctx.save();
       const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
       const rgb = color === 'white' ? '0,0,0' : '255,255,255';
-      gradient.addColorStop(0, `rgba(${rgb},${state.archivePosition === 'top' ? '.55' : '.05'})`);
-      gradient.addColorStop(.45, `rgba(${rgb},${state.archivePosition === 'top' ? '.08' : '.42'})`);
-      gradient.addColorStop(1, `rgba(${rgb},.06)`);
+      const strength = color === 'white' ? 1 : .38;
+      gradient.addColorStop(0, `rgba(${rgb},${(state.archivePosition === 'top' ? .55 : .05) * strength})`);
+      gradient.addColorStop(.45, `rgba(${rgb},${(state.archivePosition === 'top' ? .08 : .42) * strength})`);
+      gradient.addColorStop(1, `rgba(${rgb},${.06 * strength})`);
       ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
     }
     ctx.textAlign = 'center';
+    ctx.save(); applyTextBackdrop(ctx, state);
     paragraph(ctx, state.archiveText,
       { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
+    ctx.restore();
     const logo = state.stroke === 'lined' ? art.archiveLined : art.archiveFilled;
     const width = state.stroke === 'lined' ? 46.394 : 45.532;
     drawAsset(ctx, logo, (WIDTH - width) / 2, 680, width, 72, color);
@@ -95,11 +104,15 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const textAtTop = state.template === 'bottom';
   if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
-    const gradient = ctx.createLinearGradient(0, textAtTop ? 0 : 650, 0, textAtTop ? 142 : HEIGHT);
+    const extent = color === 'white' ? 142 : 240;
+    const start = textAtTop ? 0 : HEIGHT - extent;
+    const gradient = ctx.createLinearGradient(0, start, 0, textAtTop ? extent : HEIGHT);
     const rgb = color === 'white' ? '0,0,0' : '255,255,255';
-    gradient.addColorStop(0, `rgba(${rgb},${textAtTop ? '.60' : '0'})`);
-    gradient.addColorStop(1, `rgba(${rgb},${textAtTop ? '0' : '.70'})`);
-    ctx.fillStyle = gradient; ctx.fillRect(0, textAtTop ? 0 : 650, WIDTH, 142); ctx.restore();
+    const strength = color === 'white' ? 1 : .38;
+    gradient.addColorStop(0, `rgba(${rgb},${textAtTop ? .60 * strength : 0})`);
+    gradient.addColorStop(.5, `rgba(${rgb},${(textAtTop ? .16 : .18) * strength})`);
+    gradient.addColorStop(1, `rgba(${rgb},${textAtTop ? 0 : .70 * strength})`);
+    ctx.fillStyle = gradient; ctx.fillRect(0, start, WIDTH, extent); ctx.restore();
   }
   const wordmarkWidth = state.template === 'center' ? 550.8 : 558.6;
   const wordmarkHeight = wordmarkWidth * 75.0655 / 558.6;
@@ -111,6 +124,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     drawAsset(ctx, art[state.stroke], 267.35, (HEIGHT - height) / 2, 77.3, height, color);
   }
   ctx.fillStyle = color === 'white' ? '#fff' : '#000';
+  ctx.save(); applyTextBackdrop(ctx, state);
   if (hasTags) {
     const positions = [{ text: state.left, x: 21.13, align: 'left', max: 185 }, { text: state.center, x: 306, align: 'center', max: 160 }, { text: state.right, x: 592.36, align: 'right', max: 185 }];
     for (const { text, x, align, max } of positions) {
@@ -124,4 +138,5 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     paragraph(ctx, state.sentence, { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
       width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76 });
   }
+  ctx.restore();
 }

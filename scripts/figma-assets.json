@@ -103,5 +103,9 @@
   },
   "74cb5.svg": {
     "name": "imgVector"
+  },
+  "216e9.svg": {
+    "name": "imgRefresh",
+    "nodeId": "310:229"
   }
 }
