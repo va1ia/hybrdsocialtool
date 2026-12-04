@@ -12,9 +12,9 @@ test('crop always covers the frame for portrait, landscape, and extreme drags', 
 test('shuffle covers every supported event combination and preserves content and crop', () => {
   const state = { ...defaults(), template:'archive', left:'Keep this', sentence:'Keep my sentence', crop:{zoom:2,x:3,y:4} };
   const outcomes = new Set();
-  for (let i=0;i<36;i++) { const next = shuffleStyle(state, () => (i+.01)/36); outcomes.add([next.template,next.stroke,next.color,next.textMode].join(':'));
+  for (let i=0;i<40;i++) { const next = shuffleStyle(state, () => (i+.01)/40); outcomes.add([next.template,next.stroke,next.color,next.textMode,next.template === 'center' && next.textMode === 'sentence' ? next.sentencePosition : ''].join(':'));
     assert.equal(next.left,state.left); assert.equal(next.sentence,state.sentence); assert.deepEqual(next.crop,state.crop); assert.notEqual(next.template,'archive'); }
-  assert.equal(outcomes.size,36);
+  assert.equal(outcomes.size,40);
 });
 test('shuffle never repeats the current visible event style', () => {
   for (const template of ['center','top','bottom']) for (let i=0;i<100;i++) {
@@ -66,10 +66,24 @@ test('empty legacy text migrates once while custom text and later clears survive
 test('shuffle populates empty text modes without replacing entered text', () => {
   const empty = {...defaults(),template:'archive',left:'',center:'',right:'',sentence:''};
   const modes = new Set();
-  for (let i=0;i<36;i++) {
-    const next = shuffleStyle(empty, () => (i+.01)/36); modes.add(next.textMode);
+  for (let i=0;i<40;i++) {
+    const next = shuffleStyle(empty, () => (i+.01)/40); modes.add(next.textMode);
     if (next.textMode === 'tags') for (const key of ['left','center','right']) assert.equal(next[key],EXAMPLE_TEXT[key]);
     if (next.textMode === 'sentence') assert.equal(next.sentence,EXAMPLE_TEXT.sentence);
   }
   assert.equal(modes.size,3);
+});
+
+test('sentence placement restores safely and shuffle includes both centered-logo placements', () => {
+  assert.equal(restoreState({version:1}).sentencePosition,'center');
+  assert.equal(restoreState({...defaults(),sentencePosition:'bottom'}).sentencePosition,'bottom');
+  assert.equal(restoreState({...defaults(),sentencePosition:'invalid'}).sentencePosition,'center');
+  const positions = new Set();
+  const state = {...defaults(),template:'archive',sentence:'My words'};
+  for (let i=0;i<40;i++) {
+    const next = shuffleStyle(state,() => (i+.01)/40);
+    if (next.template === 'center' && next.textMode === 'sentence') positions.add(next.sentencePosition);
+    assert.equal(next.sentence,'My words');
+  }
+  assert.deepEqual([...positions].sort(),['bottom','center']);
 });

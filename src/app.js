@@ -47,7 +47,7 @@ function segments(id, key, entries) {
   }
 }
 function updateSegments() {
-  for (const [id, key] of [['stroke-control', 'stroke'], ['color-control', 'color'], ['text-control', 'textMode'], ['position-control', 'archivePosition'], ['preview-tabs', 'previewTab']]) {
+  for (const [id, key] of [['stroke-control', 'stroke'], ['color-control', 'color'], ['text-control', 'textMode'], ['position-control', 'archivePosition'], ['sentence-position-control', 'sentencePosition'], ['preview-tabs', 'previewTab']]) {
     const parent = $(id), buttons = [...parent.querySelectorAll('button')];
     for (const button of buttons) button.setAttribute('aria-pressed', String(state[key] === button.dataset.value));
     parent.style.setProperty('--selected-index', Math.max(0, buttons.findIndex(button => state[key] === button.dataset.value)));
@@ -60,6 +60,7 @@ function updateControls() {
   $('stroke-row').hidden = state.template === 'center';
   $('gradient-toggle').setAttribute('aria-checked', String(state.gradient));
   $('tag-fields').hidden = state.textMode !== 'tags'; $('sentence-field').hidden = state.textMode !== 'sentence';
+  $('sentence-position-row').hidden = state.template !== 'center' || state.textMode !== 'sentence';
   const bindings = { 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText' };
   for (const [id, key] of Object.entries(bindings)) if ($(id).value !== state[key]) $(id).value = state[key];
 }
@@ -335,6 +336,7 @@ async function initialize() {
     segments('stroke-control', 'stroke', [['lined', 'Lined'], ['filled', 'Filled']]);
     segments('color-control', 'color', [['white', 'White'], ['black', 'Black']]);
     segments('text-control', 'textMode', [['none', 'No text'], ['tags', 'Tag text'], ['sentence', 'Sentences']]);
+    segments('sentence-position-control', 'sentencePosition', [['center', 'Center'], ['bottom', 'Bottom']]);
     segments('position-control', 'archivePosition', [['top', 'Top'], ['center', 'Center']]);
     segments('preview-tabs', 'previewTab', [['main', 'Main'], ['post', 'Post']]);
     for (const [id, key] of Object.entries({ 'left-text': 'left', 'center-text': 'center', 'right-text': 'right', 'sentence-text': 'sentence', 'archive-text': 'archiveText' })) {

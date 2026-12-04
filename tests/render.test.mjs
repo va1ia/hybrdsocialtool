@@ -90,3 +90,24 @@ test('bottom sentences keep a fixed inset and add lines upward', () => {
     assert.ok(lines[0].y < previousTop); previousTop = lines[0].y;
   }
 });
+
+test('center logo keeps its Figma size for no text, tags, and bottom sentences', () => {
+  for (const textMode of ['none','tags','sentence']) for (const count of [1,3]) {
+    const centerWordmark = {}, logos = [], lines = [];
+    const context = new Proxy({
+      drawImage: (asset,x,y,width,height) => {if (asset === centerWordmark) logos.push({x,y,width,height});},
+      fillText: (text,x,y) => lines.push({text,y}),
+      measureText: text => ({width:text.length * 10})
+    }, {get:(target,key) => target[key] ?? (() => {})});
+    render({getContext:() => context},{...defaults(),textMode,sentencePosition:'bottom',gradient:false,sentence:Array(count).fill('A short line').join('\n')},null,{centerWordmark},612);
+    assert.equal(logos.length,1);
+    assert.equal(logos[0].width,352);
+    assert.ok(Math.abs(logos[0].y + logos[0].height / 2 - 396) < 1e-8);
+    if (textMode === 'sentence') {
+      assert.equal(lines.length,count);
+      assert.equal(lines.at(-1).y + 30,768);
+    }
+    if (textMode === 'tags') assert.equal(lines.length,3);
+    if (textMode === 'none') assert.equal(lines.length,0);
+  }
+});

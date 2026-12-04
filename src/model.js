@@ -9,7 +9,7 @@ export const EXAMPLE_TEXT = Object.freeze({
 export function defaults() {
   return {
     version: 1, template: 'center', stroke: 'lined', color: 'white', textMode: 'tags', gradient: true,
-    archivePosition: 'center', ...EXAMPLE_TEXT, textDefaultsVersion: 1,
+    archivePosition: 'center', sentencePosition: 'center', ...EXAMPLE_TEXT, textDefaultsVersion: 1,
     caption: '', location: '', crop: { zoom: 1, x: 0, y: 0, angle: 0 },
     imageKind: 'empty', step: 'templates', previewTab: 'main'
   };
@@ -22,7 +22,7 @@ export function restoreState(value) {
   }
   for (const [key, options] of Object.entries({
     template: [...EVENT_LAYOUTS, 'archive'], stroke: ['lined', 'filled'], color: ['white', 'black'],
-    textMode: ['none', 'tags', 'sentence'], archivePosition: ['top', 'center'],
+    sentencePosition: ['center', 'bottom'], textMode: ['none', 'tags', 'sentence'], archivePosition: ['top', 'center'],
     imageKind: ['empty', 'upload'], step: ['templates', 'customize', 'preview'], previewTab: ['main', 'post']
   })) if (options.includes(value[key])) state[key] = value[key];
   if (typeof value.gradient === 'boolean') state.gradient = value.gradient;
@@ -73,8 +73,11 @@ export function shuffleStyle(state, random = Math.random) {
   const possibilities = [];
   for (const template of EVENT_LAYOUTS) for (const stroke of ['lined', 'filled'])
     for (const color of ['white', 'black']) for (const textMode of ['none', 'tags', 'sentence']) {
+      for (const sentencePosition of template === 'center' && textMode === 'sentence' ? ['center', 'bottom'] : [state.sentencePosition]) {
       if (template !== state.template || color !== state.color || textMode !== state.textMode ||
-        (template !== 'center' && stroke !== state.stroke)) possibilities.push({ template, stroke, color, textMode });
+        (template !== 'center' && stroke !== state.stroke) ||
+        (template === 'center' && textMode === 'sentence' && sentencePosition !== state.sentencePosition)) possibilities.push({ template, stroke, color, textMode, sentencePosition });
+      }
     }
   // The explicit gradient preference remains unchanged while exploring other styles.
   const next = { ...state, ...possibilities[Math.floor(random() * possibilities.length) % possibilities.length] };

@@ -128,15 +128,16 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
   const hasTags = state.textMode === 'tags' && [state.left, state.center, state.right].some(t => t.trim());
   const textAtTop = state.template === 'bottom';
-  const centeredSentence = state.template === 'center' && hasSentence;
-  const wordmarkWidth = centeredSentence ? 352 : state.template === 'center' ? 550.8 : 558.6;
-  const wordmarkHeight = centeredSentence ? 47.3023 : wordmarkWidth * 75.0655 / 558.6;
-  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2 + 5;
+  const centerLogo = state.template === 'center';
+  const centeredSentence = centerLogo && hasSentence && state.sentencePosition !== 'bottom';
+  const wordmarkWidth = centerLogo ? 352 : 558.6;
+  const wordmarkHeight = centerLogo ? 47.3023 : wordmarkWidth * 75.0655 / 558.6;
+  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2;
   const sentenceLayout = hasSentence ? layoutParagraph(ctx, state.sentence,
-    { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
-      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: textAtTop ? 76 : 210, weight: centeredSentence ? 500 : 400,
-      letterSpacing: centeredSentence ? -1.75 : 0, opacity: centeredSentence ? .8 : 1 }) : null;
-  if (sentenceLayout && state.template === 'top') {
+    { x: 306, y: textAtTop ? 14 : 700,
+      width: centeredSentence ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: textAtTop ? 76 : 210, weight: centerLogo ? 500 : 400,
+      letterSpacing: centerLogo ? -1.75 : 0, opacity: centeredSentence ? .8 : 1 }) : null;
+  if (sentenceLayout && (state.template === 'top' || (centerLogo && !centeredSentence))) {
     // Match the 24 px bottom inset in the Figma event sentence template.
     sentenceLayout.top = HEIGHT - 24 - sentenceLayout.height;
   }
@@ -147,7 +148,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     wordmarkY = (HEIGHT - groupHeight) / 2;
     sentenceLayout.top = wordmarkY + wordmarkHeight + gap;
   }
-  if (state.gradient && hasSentence && state.template === 'center') {
+  if (state.gradient && centeredSentence) {
     centeredBackdrop(ctx, state, wordmarkY, sentenceLayout.top + sentenceLayout.height);
   } else if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
@@ -161,7 +162,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     gradient.addColorStop(1, `rgba(${rgb},${textAtTop ? 0 : .70 * strength})`);
     ctx.fillStyle = gradient; ctx.fillRect(0, start, WIDTH, extent); ctx.restore();
   }
-  drawAsset(ctx, centeredSentence ? art.centerWordmark : art.wordmark, (WIDTH - wordmarkWidth) / 2, wordmarkY, wordmarkWidth, wordmarkHeight, color);
+  drawAsset(ctx, centerLogo ? art.centerWordmark : art.wordmark, (WIDTH - wordmarkWidth) / 2, wordmarkY, wordmarkWidth, wordmarkHeight, color);
   if (state.template !== 'center') {
     const height = state.stroke === 'lined' ? 119.963 : 122.235;
     drawAsset(ctx, art[state.stroke], 267.35, (HEIGHT - height) / 2, 77.3, height, color);
