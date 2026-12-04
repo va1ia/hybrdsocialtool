@@ -47,7 +47,7 @@ function wrap(ctx, text, maxWidth) {
   }
   return lines;
 }
-function paragraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, centered = false, weight = 400 }) {
+function layoutParagraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, centered = false, weight = 400 }) {
   let lines;
   do {
     ctx.font = `${weight} ${fontSize}px "Albert Sans"`; lines = wrap(ctx, text, width);
@@ -55,8 +55,24 @@ function paragraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, ce
     fontSize -= 1; lineHeight = fontSize * 1.2;
   } while (fontSize > 11);
   const total = lines.length * lineHeight;
-  let top = centered ? y - total / 2 : y;
-  for (const line of lines) { ctx.fillText(line, x, top); top += lineHeight; }
+  return { lines, x, top: centered ? y - total / 2 : y, height: total, lineHeight, font: ctx.font };
+}
+function drawParagraph(ctx, layout) {
+  ctx.font = layout.font;
+  layout.lines.forEach((line, index) => ctx.fillText(line, layout.x, layout.top + index * layout.lineHeight));
+}
+function centeredBackdrop(ctx, state, top, bottom) {
+  const start = Math.max(0, top - 90), end = Math.min(HEIGHT, bottom + 90);
+  const span = end - start;
+  const rgb = state.color === 'white' ? '0,0,0' : '255,255,255';
+  const opacity = state.color === 'white' ? .46 : .18;
+  ctx.save();
+  const gradient = ctx.createLinearGradient(0, start, 0, end);
+  gradient.addColorStop(0, `rgba(${rgb},0)`);
+  gradient.addColorStop((top - start) / span, `rgba(${rgb},${opacity})`);
+  gradient.addColorStop((bottom - start) / span, `rgba(${rgb},${opacity})`);
+  gradient.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = gradient; ctx.fillRect(0, start, WIDTH, span); ctx.restore();
 }
 function applyTextBackdrop(ctx, state) {
   if (state.gradient && state.color === 'black') {
@@ -79,7 +95,11 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const color = state.color;
   ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
   if (state.template === 'archive') {
-    if (state.gradient) {
+    const layout = layoutParagraph(ctx, state.archiveText,
+      { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
+    if (state.gradient && state.archiveText.trim() && state.archivePosition === 'center') {
+      centeredBackdrop(ctx, state, layout.top, layout.top + layout.height);
+    } else if (state.gradient && state.archiveText.trim()) {
       ctx.save();
       const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
       const rgb = color === 'white' ? '0,0,0' : '255,255,255';
@@ -91,8 +111,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     }
     ctx.textAlign = 'center';
     ctx.save(); applyTextBackdrop(ctx, state);
-    paragraph(ctx, state.archiveText,
-      { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
+    drawParagraph(ctx, layout);
     ctx.restore();
     const logo = state.stroke === 'lined' ? art.archiveLined : art.archiveFilled;
     const width = state.stroke === 'lined' ? 46.394 : 45.532;
@@ -102,7 +121,12 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
   const hasTags = state.textMode === 'tags' && [state.left, state.center, state.right].some(t => t.trim());
   const textAtTop = state.template === 'bottom';
-  if (state.gradient && (hasTags || hasSentence)) {
+  const sentenceLayout = hasSentence ? layoutParagraph(ctx, state.sentence,
+    { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
+      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76 }) : null;
+  if (state.gradient && hasSentence && state.template === 'center') {
+    centeredBackdrop(ctx, state, 334.19, sentenceLayout.top + sentenceLayout.height);
+  } else if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
     const extent = color === 'white' ? 142 : 240;
     const start = textAtTop ? 0 : HEIGHT - extent;
@@ -135,8 +159,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   }
   if (hasSentence) {
     ctx.textAlign = 'center';
-    paragraph(ctx, state.sentence, { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
-      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76 });
+    drawParagraph(ctx, sentenceLayout);
   }
   ctx.restore();
 }

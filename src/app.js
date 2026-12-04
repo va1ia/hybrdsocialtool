@@ -8,7 +8,7 @@ const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', a
 const icons = { upload: '65242.svg', shuffle: '03fa7.svg', preview: '202e0.svg', next: '20dbf.svg', back: '8c30f.svg', save: 'ad399.svg', refresh: '216e9.svg' };
 let state = defaults();
 let art, photo, photoBlob = null, photoURL = null, profile = null;
-let syncBusy = false, syncError = '', saveTimer, saveChain = Promise.resolve(), toastTimer;
+let syncBusy = false, saveTimer, saveChain = Promise.resolve(), toastTimer;
 let cropDraft = null;
 let templateCanvases = [];
 const output = document.createElement('canvas');
@@ -247,14 +247,10 @@ function updateSyncStatus() {
   const validDate = refreshedAt && Number.isFinite(refreshedAt.getTime());
   const date = validDate ? refreshedAt.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '';
   status.innerHTML = `<strong>Last refreshed: ${date ? `<time datetime="${escapeHTML(refreshedAt.toISOString())}">${escapeHTML(date)}</time>` : 'Never'}</strong>`;
-  if (syncBusy) status.innerHTML += '<span class="sync-detail">Refreshing… Your saved preview stays available.</span>';
-  else if (syncError) status.innerHTML += `<span class="sync-detail">Could not refresh. ${profile ? 'Showing the last saved profile.' : 'No saved profile is available.'} Use Refresh to try again.</span>`;
-  else if (profile?.missing?.length) status.innerHTML += `<span class="sync-detail">Unavailable: ${escapeHTML(profile.missing.join(', '))}</span>`;
-  else if (!profile) status.innerHTML += '<span class="sync-detail">Use Refresh to load the current public profile.</span>';
-  status.innerHTML += '<a href="https://www.instagram.com/hybrd.studios/" target="_blank" rel="noopener noreferrer">Open current Instagram profile</a>';
+
 }
 async function refreshProfile() {
-  if (syncBusy) return; syncBusy = true; syncError = ''; toolbar(); updateSyncStatus();
+  if (syncBusy) return; syncBusy = true; toolbar(); updateSyncStatus();
   try {
     const response = await fetch(apiURL('/api/profile'), { cache: 'no-store', signal: AbortSignal.timeout(22000) });
     if (!response.ok) throw new Error('Instagram is not returning public profile data right now.');
@@ -269,7 +265,7 @@ async function refreshProfile() {
     }));
     profile = next;
     try { await writeRecord('profile', next); } catch { showToast('Profile refreshed. This browser could not cache it for later.'); }
-  } catch (error) { syncError = error.message; }
+  } catch { showToast('Could not refresh. Your last saved preview is still available.'); }
   finally { syncBusy = false; toolbar(); if (state.step === 'preview') renderPreview(); }
 }
 function openCrop() {

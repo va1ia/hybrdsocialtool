@@ -18,3 +18,29 @@ test('gray image blocks preview editable tags and paragraphs without an uploaded
     if (textMode === 'sentence') assert.equal(text.join(' '), defaults().sentence);
   }
 });
+
+test('centered text has a backdrop around its actual position instead of the bottom edge', () => {
+  for (const template of ['center','archive']) {
+    const gradients = [], textPositions = [];
+    const context = new Proxy({
+      fillText: (_, x, y) => textPositions.push(y),
+      measureText: value => ({width:value.length * 10}),
+      createLinearGradient: (_, start, __, end) => {
+        const stops = []; gradients.push({start,end,stops});
+        return {addColorStop:(position,color) => stops.push({position,color})};
+      }
+    }, {get:(target,key) => target[key] ?? (() => {})});
+    const state = {...defaults(),template,textMode:'sentence'};
+    render({getContext:() => context},state,null,{wordmark:{},archiveLined:{}},612);
+    assert.equal(gradients.length,1);
+    const gradient = gradients[0];
+    assert.ok(gradient.start < Math.min(...textPositions));
+    assert.ok(gradient.end > Math.max(...textPositions) + 30);
+    assert.ok(gradient.end < 792);
+    assert.match(gradient.stops[0].color,/,0\)$/);
+    assert.match(gradient.stops.at(-1).color,/,0\)$/);
+    gradients.length = 0;
+    render({getContext:() => context},{...state,gradient:false},null,{wordmark:{},archiveLined:{}},612);
+    assert.equal(gradients.length,0);
+  }
+});
