@@ -74,3 +74,19 @@ test('centered logo and paragraph remain one centered group as line count change
     assert.ok(gradient.stops.every(stop => Number(stop.color.split(',').at(-1).slice(0,-1)) <= .26));
   }
 });
+
+test('bottom sentences keep a fixed inset and add lines upward', () => {
+  let previousTop = Infinity;
+  for (const count of [1,2,3,6]) {
+    const lines = [];
+    const context = new Proxy({
+      fillText: (text,x,y) => lines.push({text,y,font:context.font}),
+      measureText: text => ({width:text.length * 10})
+    }, {get:(target,key) => target[key] ?? (() => {})});
+    render({getContext:() => context},{...defaults(),template:'top',textMode:'sentence',gradient:false,sentence:Array(count).fill('Short line').join('\n')},null,{wordmark:{},lined:{}},612);
+    assert.equal(lines.length,count);
+    assert.equal(lines[0].font,'400 25px "Albert Sans"');
+    assert.equal(lines.at(-1).y + 30,792 - 24);
+    assert.ok(lines[0].y < previousTop); previousTop = lines[0].y;
+  }
+});

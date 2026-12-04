@@ -134,8 +134,12 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2 + 5;
   const sentenceLayout = hasSentence ? layoutParagraph(ctx, state.sentence,
     { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
-      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76, weight: centeredSentence ? 500 : 400,
+      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: textAtTop ? 76 : 210, weight: centeredSentence ? 500 : 400,
       letterSpacing: centeredSentence ? -1.75 : 0, opacity: centeredSentence ? .8 : 1 }) : null;
+  if (sentenceLayout && state.template === 'top') {
+    // Match the 24 px bottom inset in the Figma event sentence template.
+    sentenceLayout.top = HEIGHT - 24 - sentenceLayout.height;
+  }
   if (centeredSentence) {
     // Figma node 172:1892: 352 x 47.3023 wordmark, then an 8.0083 px gap.
     const gap = 8.0083;
@@ -147,7 +151,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     centeredBackdrop(ctx, state, wordmarkY, sentenceLayout.top + sentenceLayout.height);
   } else if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
-    const extent = color === 'white' ? 142 : 240;
+    const extent = Math.max(color === 'white' ? 142 : 240, sentenceLayout ? sentenceLayout.height + 60 : 0);
     const start = textAtTop ? 0 : HEIGHT - extent;
     const gradient = ctx.createLinearGradient(0, start, 0, textAtTop ? extent : HEIGHT);
     const rgb = color === 'white' ? '0,0,0' : '255,255,255';
