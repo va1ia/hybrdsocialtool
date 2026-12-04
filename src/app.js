@@ -58,6 +58,7 @@ function updateControls() {
   const archive = state.template === 'archive';
   $('archive-options').hidden = !archive; $('event-options').hidden = archive;
   $('stroke-row').hidden = state.template === 'center';
+  $('gradient-row').hidden = !archive && state.textMode === 'none';
   $('gradient-toggle').setAttribute('aria-checked', String(state.gradient));
   $('tag-fields').hidden = state.textMode !== 'tags'; $('sentence-field').hidden = state.textMode !== 'sentence';
   $('sentence-position-row').hidden = state.template !== 'center' || state.textMode !== 'sentence';
