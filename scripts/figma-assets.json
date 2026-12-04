@@ -107,5 +107,9 @@
   "216e9.svg": {
     "name": "imgRefresh",
     "nodeId": "310:229"
+  },
+  "00325.svg": {
+    "name": "imgCenteredWordmark",
+    "nodeId": "182:2954"
   }
 }

@@ -7,10 +7,10 @@ export function loadImage(url) {
   return loaded.get(url);
 }
 export async function loadArt() {
-  const [wordmark, lined, filled, archiveLined, archiveFilled] = await Promise.all(
-    ['31ad6.svg', '611b6.svg', '54b76.svg', '74cb5.svg', 'd3e37.svg'].map(name => loadImage('./assets/' + name)));
-  await Promise.all([document.fonts.load('400 25px "Albert Sans"'), document.fonts.load('300 42px "Albert Sans"')]);
-  return { wordmark, lined, filled, archiveLined, archiveFilled };
+  const [wordmark, lined, filled, archiveLined, archiveFilled, centerWordmark] = await Promise.all(
+    ['31ad6.svg', '611b6.svg', '54b76.svg', '74cb5.svg', 'd3e37.svg', '00325.svg'].map(name => loadImage('./assets/' + name)));
+  await Promise.all([document.fonts.load('400 25px "Albert Sans"'), document.fonts.load('300 42px "Albert Sans"'), document.fonts.load('500 25px "Albert Sans"')]);
+  return { wordmark, lined, filled, archiveLined, archiveFilled, centerWordmark };
 }
 const tintCache = new WeakMap();
 function tinted(image, color) {
@@ -47,33 +47,39 @@ function wrap(ctx, text, maxWidth) {
   }
   return lines;
 }
-function layoutParagraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, centered = false, weight = 400 }) {
+function layoutParagraph(ctx, text, { x, y, width, fontSize, lineHeight, maxHeight, centered = false, weight = 400, letterSpacing = 0, opacity = 1 }) {
   let lines;
+  ctx.letterSpacing = `${letterSpacing}px`;
   do {
     ctx.font = `${weight} ${fontSize}px "Albert Sans"`; lines = wrap(ctx, text, width);
     if (lines.length * lineHeight <= maxHeight || fontSize <= 12) break;
     fontSize -= 1; lineHeight = fontSize * 1.2;
   } while (fontSize > 11);
   const total = lines.length * lineHeight;
-  return { lines, x, top: centered ? y - total / 2 : y, height: total, lineHeight, font: ctx.font };
+  return { lines, x, top: centered ? y - total / 2 : y, height: total, lineHeight, font: ctx.font, letterSpacing, opacity };
 }
 function drawParagraph(ctx, layout) {
-  ctx.font = layout.font;
+  ctx.save(); ctx.font = layout.font; ctx.letterSpacing = `${layout.letterSpacing}px`; ctx.globalAlpha *= layout.opacity;
   layout.lines.forEach((line, index) => ctx.fillText(line, layout.x, layout.top + index * layout.lineHeight));
+  ctx.restore();
 }
 function centeredBackdrop(ctx, state, top, bottom) {
-  const start = Math.max(0, top - 90), end = Math.min(HEIGHT, bottom + 90);
-  const span = end - start;
+  const center = (top + bottom) / 2;
+  const radius = Math.max(250, (bottom - top) / 2 + 180);
+  const start = center - radius, end = center + radius;
   const rgb = state.color === 'white' ? '0,0,0' : '255,255,255';
-  const opacity = state.color === 'white' ? .46 : .18;
+  const opacity = state.color === 'white' ? .26 : .10;
   ctx.save();
   const gradient = ctx.createLinearGradient(0, start, 0, end);
-  gradient.addColorStop(0, `rgba(${rgb},0)`);
-  gradient.addColorStop((top - start) / span, `rgba(${rgb},${opacity})`);
-  gradient.addColorStop((bottom - start) / span, `rgba(${rgb},${opacity})`);
-  gradient.addColorStop(1, `rgba(${rgb},0)`);
-  ctx.fillStyle = gradient; ctx.fillRect(0, start, WIDTH, span); ctx.restore();
+  // A broad cosine falloff avoids a visible band at the text group's edges.
+  for (let index = 0; index <= 8; index++) {
+    const position = index / 8;
+    const alpha = index === 0 || index === 8 ? 0 : opacity * Math.sin(Math.PI * position) ** 2;
+    gradient.addColorStop(position, `rgba(${rgb},${alpha})`);
+  }
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
 }
+
 function applyTextBackdrop(ctx, state) {
   if (state.gradient && state.color === 'black') {
     ctx.shadowColor = 'rgba(255,255,255,.45)';
@@ -84,6 +90,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const height = Math.round(pixels * HEIGHT / WIDTH);
   if (canvas.width !== pixels || canvas.height !== height) { canvas.width = pixels; canvas.height = height; }
   const ctx = canvas.getContext('2d'); ctx.setTransform(pixels / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#747474'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
   if (photo) {
     const rect = imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
@@ -121,11 +128,23 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
   const hasTags = state.textMode === 'tags' && [state.left, state.center, state.right].some(t => t.trim());
   const textAtTop = state.template === 'bottom';
+  const centeredSentence = state.template === 'center' && hasSentence;
+  const wordmarkWidth = centeredSentence ? 352 : state.template === 'center' ? 550.8 : 558.6;
+  const wordmarkHeight = centeredSentence ? 47.3023 : wordmarkWidth * 75.0655 / 558.6;
+  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2 + 5;
   const sentenceLayout = hasSentence ? layoutParagraph(ctx, state.sentence,
     { x: 306, y: textAtTop ? 14 : state.template === 'center' ? 399 : 700,
-      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76 }) : null;
+      width: state.template === 'center' ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: state.template === 'center' ? 210 : 76, weight: centeredSentence ? 500 : 400,
+      letterSpacing: centeredSentence ? -1.75 : 0, opacity: centeredSentence ? .8 : 1 }) : null;
+  if (centeredSentence) {
+    // Figma node 172:1892: 352 x 47.3023 wordmark, then an 8.0083 px gap.
+    const gap = 8.0083;
+    const groupHeight = wordmarkHeight + gap + sentenceLayout.height;
+    wordmarkY = (HEIGHT - groupHeight) / 2;
+    sentenceLayout.top = wordmarkY + wordmarkHeight + gap;
+  }
   if (state.gradient && hasSentence && state.template === 'center') {
-    centeredBackdrop(ctx, state, 334.19, sentenceLayout.top + sentenceLayout.height);
+    centeredBackdrop(ctx, state, wordmarkY, sentenceLayout.top + sentenceLayout.height);
   } else if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
     const extent = color === 'white' ? 142 : 240;
@@ -138,11 +157,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     gradient.addColorStop(1, `rgba(${rgb},${textAtTop ? 0 : .70 * strength})`);
     ctx.fillStyle = gradient; ctx.fillRect(0, start, WIDTH, extent); ctx.restore();
   }
-  const wordmarkWidth = state.template === 'center' ? 550.8 : 558.6;
-  const wordmarkHeight = wordmarkWidth * 75.0655 / 558.6;
-  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2 + 5;
-  if (state.template === 'center' && hasSentence) wordmarkY = 334.19;
-  drawAsset(ctx, art.wordmark, (WIDTH - wordmarkWidth) / 2, wordmarkY, wordmarkWidth, wordmarkHeight, color);
+  drawAsset(ctx, centeredSentence ? art.centerWordmark : art.wordmark, (WIDTH - wordmarkWidth) / 2, wordmarkY, wordmarkWidth, wordmarkHeight, color);
   if (state.template !== 'center') {
     const height = state.stroke === 'lined' ? 119.963 : 122.235;
     drawAsset(ctx, art[state.stroke], 267.35, (HEIGHT - height) / 2, 77.3, height, color);

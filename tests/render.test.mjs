@@ -44,3 +44,33 @@ test('centered text has a backdrop around its actual position instead of the bot
     assert.equal(gradients.length,0);
   }
 });
+
+test('centered logo and paragraph remain one centered group as line count changes', () => {
+  let previousLogoTop = Infinity;
+  for (const lineCount of [1,3,7,14]) {
+    const centerWordmark = {}, logos = [], lines = [], gradients = [];
+    const context = new Proxy({
+      drawImage: (asset,x,y,width,height) => {if (asset === centerWordmark) logos.push({x,y,width,height});},
+      fillText: (value,x,y) => lines.push({value,x,y,font:context.font}),
+      measureText: value => ({width:value.length * 10}),
+      createLinearGradient: (_,start,__,end) => {
+        const stops = []; gradients.push({start,end,stops});
+        return {addColorStop:(position,color) => stops.push({position,color})};
+      }
+    }, {get:(target,key) => target[key] ?? (() => {})});
+    render({getContext:() => context},{...defaults(),textMode:'sentence',sentence:Array(lineCount).fill('A short line').join('\n')},null,{centerWordmark},612);
+    assert.equal(logos.length,1); const logo = logos[0];
+    const fontSize = Number(lines[0].font.match(/ ([\d.]+)px/)[1]);
+    const lineHeight = fontSize * 1.2;
+    const groupBottom = lines.at(-1).y + lineHeight;
+    assert.equal(logo.width,352);
+    assert.ok(Math.abs(lines[0].y - logo.y - logo.height - 8.0083) < 1e-8);
+    assert.ok(Math.abs((logo.y + groupBottom) / 2 - 396) < 1e-8);
+    if (lineCount <= 7) assert.ok(logo.y < previousLogoTop);
+    previousLogoTop = logo.y;
+    const gradient = gradients[0];
+    assert.ok(gradient.end - gradient.start >= 500);
+    assert.ok(Math.abs((gradient.start + gradient.end) / 2 - 396) < 1e-8);
+    assert.ok(gradient.stops.every(stop => Number(stop.color.split(',').at(-1).slice(0,-1)) <= .26));
+  }
+});
