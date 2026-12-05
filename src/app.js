@@ -191,8 +191,8 @@ async function exportJPEG() {
   } catch (error) { showToast(error.message); }
 }
 function croppedArtwork() { render(output, state, photo, art, 1000); return output.toDataURL('image/jpeg', .94); }
-function avatar() { return profile?.avatar ? `${apiURL('/api/image')}?url=${encodeURIComponent(profile.avatar)}` : './assets/60487.svg'; }
-function cachedImage(url) { return profile?.images?.[url] || `${apiURL('/api/image')}?url=${encodeURIComponent(url)}`; }
+function avatar() { return profile?.avatar ? cachedImage(profile.avatar) : './assets/60487.svg'; }
+function cachedImage(url) { return profile?.images?.[url] || (profile?.imageKeys?.[url] ? apiURL('/api/cached-image/' + profile.imageKeys[url]) : `${apiURL('/api/image')}?url=${encodeURIComponent(url)}`); }
 function instagramIcon(name) {
   const paths = {
     home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
@@ -254,12 +254,20 @@ function updateSyncStatus() {
 async function refreshProfile() {
   if (syncBusy) return; syncBusy = true; toolbar(); updateSyncStatus();
   try {
-    const response = await fetch(apiURL('/api/profile'), { cache: 'no-store', signal: AbortSignal.timeout(22000) });
-    if (!response.ok) throw new Error('Instagram is not returning public profile data right now.');
+    let response = await fetch(apiURL('/api/profile/refresh'), { method: 'POST', headers: { 'X-HYBRD-Refresh': '1' }, cache: 'no-store', signal: AbortSignal.timeout(25000) });
+    const deadline = Date.now() + 150000;
+    while (response.status === 202 && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      response = await fetch(apiURL('/api/profile/status'), { cache: 'no-store', signal: AbortSignal.timeout(60000) });
+    }
+    if (!response.ok || response.status === 202) {
+      const message = await response.json().catch(() => ({}));
+      throw new Error(message.error || 'Refresh is taking longer than expected. Your saved preview is still available.');
+    }
     const next = await response.json(); if (next.username !== 'hybrd.studios') throw new Error('The profile response could not be verified.');
     next.images = {};
     await Promise.allSettled([next.avatar, ...(next.media || []).slice(0, 11).map(item => item.thumbnail)].filter(Boolean).map(async url => {
-      const response = await fetch(`${apiURL('/api/image')}?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(10000) });
+      const response = await fetch(next.imageKeys?.[url] ? apiURL('/api/cached-image/' + next.imageKeys[url]) : `${apiURL('/api/image')}?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(10000) });
       if (!response.ok) return;
       const blob = await response.blob(); if (blob.size > 5 * 1024 * 1024) return;
       const dataURL = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(null); reader.readAsDataURL(blob); });
@@ -267,8 +275,20 @@ async function refreshProfile() {
     }));
     profile = next;
     try { await writeRecord('profile', next); } catch { showToast('Profile refreshed. This browser could not cache it for later.'); }
-  } catch { showToast('Could not refresh. Your last saved preview is still available.'); }
+  } catch (error) { showToast(error.message || 'Could not refresh. Your last saved preview is still available.'); }
   finally { syncBusy = false; toolbar(); if (state.step === 'preview') renderPreview(); }
+}
+async function loadSharedProfile() {
+  try {
+    const response = await fetch(apiURL('/api/profile'), { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return;
+    const next = await response.json();
+    if (next.username !== 'hybrd.studios' || !next.fetchedAt || (profile?.fetchedAt && next.fetchedAt <= profile.fetchedAt)) return;
+    if (syncBusy) return;
+    profile = next;
+    await writeRecord('profile', next).catch(() => {});
+    if (state.step === 'preview') renderPreview();
+  } catch { /* The local snapshot remains available when shared storage is offline. */ }
 }
 function openCrop() {
   if (!photo) return showToast('Upload a photo to adjust the crop.');
@@ -344,7 +364,7 @@ async function initialize() {
       $(id).oninput = event => { state[key] = event.target.value; drawAll(); persist(); };
     }
     $('gradient-toggle').onclick = () => { state.gradient = !state.gradient; updateControls(); drawAll(); persist(); };
-    $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step);
+    $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step); loadSharedProfile();
     document.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (button && !button.matches('.new-post, .segments button, .switch') && !button.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {

@@ -9,9 +9,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return new Response(null, { status: 204, headers: corsHeaders(request.headers.get('Origin')) });
-    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD', ...securityHeaders } });
+    const manualRefresh = url.pathname === '/api/profile/refresh' && request.method === 'POST';
+    if (!manualRefresh && request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD', ...securityHeaders } });
     let response;
-    if (url.pathname === '/api/profile') response = await profileResponse(env);
+    if (url.pathname === '/api/profile') response = await snapshotResponse(env);
+    else if (url.pathname === '/api/profile/refresh') response = await startRefreshResponse(request, env);
+    else if (url.pathname === '/api/profile/status') response = await refreshStatusResponse(env);
+    else if (url.pathname.startsWith('/api/cached-image/')) response = await cachedImageResponse(request, env);
     else if (url.pathname === '/api/image') response = await imageResponse(request);
     else {
       const file = assets[url.pathname === '/' ? '/index.html' : url.pathname];
