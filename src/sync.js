@@ -46,7 +46,7 @@ export async function startRefreshResponse(request, env, fetcher = fetch) {
   } catch (error) {
     console.warn('Instagram refresh start failed:', error.name, error.message);
     await env.DB.prepare('UPDATE instagram_sync SET lease_until = 0, run_id = NULL WHERE id = 1 AND last_attempt = ?').bind(w.now).run();
-    return syncJSON({error:'Could not start the refresh. Your saved preview is still available.'},503);
+    return syncJSON({error:'Could not start the refresh. Your saved preview is still available.',code:String(error.message).replaceAll(env.APIFY_TOKEN,'[redacted]').slice(0,180)},503);
   }
 }
 async function apifyRead(path, env, fetcher) {
