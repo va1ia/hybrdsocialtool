@@ -38,19 +38,20 @@ export async function startRefreshResponse(request, env, fetcher = fetch) {
     const url = new URL('https://api.apify.com/v2/acts/apify~instagram-profile-scraper/runs');
     url.searchParams.set('timeout','90'); url.searchParams.set('maxItems','1'); url.searchParams.set('maxTotalChargeUsd','0.003');
     const response = await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({usernames:['hybrd.studios']})});
-    if (!response.ok) throw new Error('Provider unavailable');
+    if (!response.ok) throw new Error(`Apify HTTP ${response.status}`);
     const run = (await response.json()).data;
     if (!/^[\w-]+$/.test(run?.id || '')) throw new Error('Invalid run');
     await env.DB.prepare('UPDATE instagram_sync SET run_id = ? WHERE id = 1 AND last_attempt = ?').bind(run.id,w.now).run();
     return syncJSON({refreshing:true},202);
-  } catch {
+  } catch (error) {
+    console.warn('Instagram refresh start failed:', error.name, error.message);
     await env.DB.prepare('UPDATE instagram_sync SET lease_until = 0, run_id = NULL WHERE id = 1 AND last_attempt = ?').bind(w.now).run();
     return syncJSON({error:'Could not start the refresh. Your saved preview is still available.'},503);
   }
 }
 async function apifyRead(path, env, fetcher) {
   const response = await fetcher(`https://api.apify.com/v2/${path}`,{redirect:'error',headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`},signal:AbortSignal.timeout(15000)});
-  if (!response.ok) throw new Error('Provider unavailable');
+  if (!response.ok) throw new Error(`Apify HTTP ${response.status}`);
   return response.json();
 }
 export async function cacheProfileImages(profile, bucket, fetcher = fetch) {
@@ -94,7 +95,8 @@ export async function refreshStatusResponse(env, fetcher = fetch) {
       await Promise.allSettled(oldKeys.filter(key=>!current.has(key)).map(key=>env.BUCKET.delete(`instagram/${key}`)));
     }
     return syncJSON(next);
-  } catch {
+  } catch (error) {
+    console.warn('Instagram refresh completion failed:', error.name, error.message);
     await env.DB.prepare('UPDATE instagram_sync SET run_id = NULL, lease_until = 0 WHERE id = 1 AND run_id = ?').bind(row.run_id).run();
     return syncJSON({error:'Could not finish the refresh. Your saved preview is still available.'},503);
   }
