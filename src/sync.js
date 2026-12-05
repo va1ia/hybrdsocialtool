@@ -37,7 +37,7 @@ export async function startRefreshResponse(request, env, fetcher = fetch) {
   try {
     const url = new URL('https://api.apify.com/v2/acts/apify~instagram-profile-scraper/runs');
     url.searchParams.set('timeout','90'); url.searchParams.set('maxItems','1'); url.searchParams.set('maxTotalChargeUsd','0.003');
-    const response = await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({usernames:['hybrd.studios']})});
+    const response = await fetcher(url,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({usernames:['hybrd.studios']})});
     if (!response.ok) throw new Error(`Apify HTTP ${response.status}`);
     const run = (await response.json()).data;
     if (!/^[\w-]+$/.test(run?.id || '')) throw new Error('Invalid run');
@@ -46,11 +46,11 @@ export async function startRefreshResponse(request, env, fetcher = fetch) {
   } catch (error) {
     console.warn('Instagram refresh start failed:', error.name, error.message);
     await env.DB.prepare('UPDATE instagram_sync SET lease_until = 0, run_id = NULL WHERE id = 1 AND last_attempt = ?').bind(w.now).run();
-    return syncJSON({error:'Could not start the refresh. Your saved preview is still available.',code:String(error.message).replaceAll(env.APIFY_TOKEN,'[redacted]').slice(0,180)},503);
+    return syncJSON({error:'Could not start the refresh. Your saved preview is still available.'},503);
   }
 }
 async function apifyRead(path, env, fetcher) {
-  const response = await fetcher(`https://api.apify.com/v2/${path}`,{redirect:'error',headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`},signal:AbortSignal.timeout(15000)});
+  const response = await fetcher(`https://api.apify.com/v2/${path}`,{redirect:'manual',headers:{Authorization:`Bearer ${env.APIFY_TOKEN}`},signal:AbortSignal.timeout(15000)});
   if (!response.ok) throw new Error(`Apify HTTP ${response.status}`);
   return response.json();
 }
@@ -65,7 +65,7 @@ export async function cacheProfileImages(profile, bucket, fetcher = fetch) {
       if (!safeImageURL(url)) throw new Error('Invalid profile image');
       const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));
       const key = Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-      const response = await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+      const response = await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(15000)});
       const type = response.headers.get('content-type')?.split(';')[0];
       if (!response.ok || !['image/jpeg','image/png','image/webp','image/avif'].includes(type)) throw new Error('Image unavailable');
       const body = await response.arrayBuffer();

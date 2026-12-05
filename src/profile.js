@@ -102,7 +102,7 @@ export async function fetchApifyProfile(env = {}, fetcher = fetch) {
   const url = new URL('https://api.apify.com/v2/actors/apify~instagram-profile-scraper/run-sync-get-dataset-items');
   url.searchParams.set('timeout', '15'); url.searchParams.set('maxItems', '1');
   url.searchParams.set('maxTotalChargeUsd', '0.003');
-  const response = await fetcher(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(18000),
+  const response = await fetcher(url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(18000),
     headers: { Authorization: `Bearer ${env.APIFY_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ usernames: [ACCOUNT] }) });
   if (!response.ok) throw new Error('The external profile service is unavailable.');
