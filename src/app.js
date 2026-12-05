@@ -207,6 +207,7 @@ function instagramIcon(name) {
 function instagramBottomNav(avatarURL) {
   return `<div class="ig-bottom-nav" aria-hidden="true">${instagramIcon('home')}${instagramIcon('search')}${instagramIcon('add')}${instagramIcon('reels')}<img src="${escapeHTML(avatarURL)}" class="ig-nav-avatar" alt=""></div>`;
 }
+let renderedMainProfile, renderedPostProfile, renderedPostCaption;
 function renderPreview() {
   const main = state.previewTab === 'main'; $('instagram-main').hidden = !main; $('instagram-post').hidden = main;
   updateSyncStatus();
@@ -216,19 +217,31 @@ function renderPreview() {
   const avatarHTML = `<img class="ig-avatar" src="${escapeHTML(avatarURL)}" alt="HYBRD profile picture">`;
   const navigation = instagramBottomNav(avatarURL);
   if (main) {
+    const customImage = $('instagram-main').querySelector('.new-post img');
+    if (renderedMainProfile === profile && customImage) {
+      customImage.src = dataURL;
+      return;
+    }
+    renderedMainProfile = profile;
     const media = profile?.media || [];
     const tiles = media.slice(0, 11).map(item => `<div class="ig-grid-tile"><img loading="lazy" src="${escapeHTML(cachedImage(item.thumbnail))}" alt="Existing Instagram post${item.pinned ? ' (pinned)' : ''}"></div>`).join('');
     const placeholders = Array.from({ length: Math.max(0, 5 - media.length) }, () => '<div class="ig-grid-tile ig-unavailable" aria-label="Existing post unavailable"></div>').join('');
     $('instagram-main').innerHTML = `<div class="ig-profile-heading"><span class="ig-account-name">hybrd.studios ${instagramIcon('chevron')}</span><span class="ig-heading-icons" aria-hidden="true">${instagramIcon('add')}<img src="./assets/2d0ad.svg" alt=""></span></div>
       <div class="ig-account-row">${avatarHTML}<div class="ig-stats"><div><strong>${escapeHTML(count(profile?.posts))}</strong><span>posts</span></div><div><strong>${escapeHTML(count(profile?.followers))}</strong><span>followers</span></div><div><strong>${escapeHTML(count(profile?.following))}</strong><span>following</span></div></div></div>
       <div class="ig-bio"><div class="ig-name">${escapeHTML(profile?.name || 'HYBRD')}</div>${profile?.bio ? escapeHTML(profile.bio) : ''}${profile?.website ? `<a href="${escapeHTML(profile.website)}" target="_blank" rel="noopener noreferrer">${escapeHTML(profile.website.replace(/^https?:\/\//, ''))}</a>` : ''}</div>
-      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span><span class="ig-suggested">⌄</span></div>
+      <div class="ig-buttons" aria-hidden="true"><span>Follow</span><span>Message</span><span class="ig-suggested">${instagramIcon('chevron')}</span></div>
       <div class="ig-tabs" aria-hidden="true"><span class="ig-tab-active"><img src="./assets/8776c.svg" alt=""></span><span><img src="./assets/9ed5c.svg" alt=""></span><span><img src="./assets/b4202.svg" alt=""></span></div>
       <div class="ig-grid"><button class="ig-grid-tile new-post" type="button" aria-label="Open new post"><img src="${dataURL}" alt="Your image in the profile grid"></button>${tiles}${placeholders}</div>${navigation}`;
     $('instagram-main').querySelector('.new-post').onclick = () => {
       state.previewTab = 'post'; updateSegments(); renderPreview(); persist();
     };
   } else {
+    const customImage = $('instagram-post').querySelector('.ig-post-image img');
+    if (renderedPostProfile === profile && renderedPostCaption === state.caption && customImage) {
+      customImage.src = dataURL;
+      return;
+    }
+    renderedPostProfile = profile; renderedPostCaption = state.caption;
     $('instagram-post').innerHTML = `<div class="ig-detail-nav"><button class="ig-detail-back" aria-label="Back to profile" type="button"><img src="./assets/8c30f.svg" alt=""></button><div><span class="ig-detail-account">HYBRD.STUDIOS</span><strong>Posts</strong></div><span class="ig-nav-spacer"></span></div>
       <div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios</div><span class="ig-post-menu" aria-hidden="true">${instagramIcon('more')}</span></div>
       <div class="ig-post-image"><img src="${dataURL}" alt="Your full image in the post preview"></div>
