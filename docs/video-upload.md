@@ -1,0 +1,20 @@
+# Video upload branch
+
+Video files are selected locally, with no media upload to a server. They keep their original aspect ratio and receive the same fixed HYBRD logo, text and gradient throughout playback. Landscape inputs ask for confirmation; cancelling leaves the previous media intact. Videos have playback, seeking and a mute switch, with original audio on by default. There is no cover selector or timeline editing.
+
+MP4 export uses browser MediaRecorder, canvas capture and Web Audio. H.264/AAC support is checked at runtime; unsupported browsers show an error instead of downloading a mislabeled WebM. Export runs in real time at up to 30 fps, with a maximum long edge of 1920 pixels, no upscaling, and even encoding dimensions (up to one pixel of aspect-ratio rounding). Inputs are limited to 250 MiB and five minutes. Encoded chunks are limited to 160 MiB. Export has progress, cancellation, timeout, playback/encoding failure handling and track/decoder/audio cleanup. Hiding the page stops export with a retry message to avoid saving frozen frames. Refresh/navigation warns during export.
+
+Photo/video media is never saved in browser storage. Small text/style settings remain in localStorage; previous IndexedDB media drafts are removed on startup after migrating their settings if necessary. Profile cache remains independent. Replacing media releases the previous object URL and video decoder; uploaded images are not retained in the image asset cache.
+
+## Validation — December 7, 2026
+
+- Node tests cover existing photo rendering/crop/profile behavior plus original-ratio video geometry, MP4 capability detection, successful export cleanup, cancellation/retry and premature encoder shutdown.
+- Browser checks in the desktop in-app browser: portrait 360×640, landscape 640×360 and HD portrait 1080×1920 produced playable MP4 files with matching dimensions and approximately four-second duration. Extracting the unmuted outputs' audio confirmed a nonzero test tone; muted output had no audio track.
+- Editor UI verified: upload/play, live effect preview, cancel and retry, landscape cancel/continue, photo crop/JPEG export, switching media types, and refresh removing both photo/video with text/style settings retained and no IndexedDB media draft.
+- Build, deployment artifact validation and Pages build pass.
+
+Remaining before merging: real-device iPhone/Safari testing, representative phone MOV/HEVC/HDR clips and longer/larger videos. Support depends on the browser's decoder and MP4 encoder; this branch does not add server transcoding. Tests do not imply all input formats or devices are supported.
+
+## Repeat browser checks locally
+
+Run `npm run dev`. Temporarily copy `tests/browser-video.html` to `public/__video-check.html` and open `http://127.0.0.1:5173/__video-check.html`. Generate synthetic clips, upload them into the embedded editor, save, then inspect the generated file's dimensions, duration and audio. The harness captures the editor's download blob for inspection; it does not publish media or change production code. Remove the temporary public file before building. Keep the page visible while exporting.
