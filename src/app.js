@@ -40,8 +40,12 @@ function updateVideoControls() {
   $('crop-button').hidden = Boolean(video);
   if (!video) return;
   const playLabel = !video.paused || tailPlaying ? 'Pause' : 'Play';
-  $('video-play').setAttribute('aria-label', playLabel); $('video-play').title = playLabel;
-  $('video-play').innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${playLabel === 'Play' ? '<path d="m8 5 11 7-11 7Z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'}</svg>`;
+  const playButton = $('video-play');
+  // Preserve the pointer target between mousedown and mouseup while frames redraw.
+  if (playButton.getAttribute('aria-label') !== playLabel) {
+    playButton.setAttribute('aria-label', playLabel); playButton.title = playLabel;
+    playButton.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${playLabel === 'Play' ? '<path d="m8 5 11 7-11 7Z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'}</svg>`;
+  }
   $('video-muted').checked = video.muted;
   $('video-seek').max = previewDuration(); $('video-seek').value = playhead();
   $('video-time').textContent = `${timeLabel(playhead())} / ${timeLabel(previewDuration())}`;
@@ -232,6 +236,10 @@ function buildTemplates() {
     button.onclick = () => { pausePlayback(); tailTime = null; state.template = template; if (template === 'animation') state.color = 'white'; updateControls(); drawAll(); toolbar(); persist(); };
     $(template === 'animation' ? 'animation-templates' : template === 'archive' ? 'archive-templates' : 'event-templates').append(button);
     templateCanvases.push({ button, canvas, template });
+  }
+  for (const id of ['event-templates', 'archive-templates', 'animation-templates']) {
+    const group = $(id);
+    for (const label of group.querySelectorAll('.template-name')) label.hidden = group.children.length < 2;
   }
 }
 async function fileChanged(event) {
