@@ -145,3 +145,18 @@ test('long videos retain the source background at the very last frame',()=>{
   render({getContext:()=>context},{...defaults(),template:'animation',animationTime:20},source,{},360);
   assert.ok(images.some(call=>call[0]===source));
 });
+
+const {logoPlacement}=await import('../src/logo-animation.js');
+const {readFileSync}=await import('node:fs');
+const logoGeometry=JSON.parse(readFileSync(new URL('../public/assets/logo-animation/manifest.json',import.meta.url),'utf8'));
+test('logo falls visibly from above and keeps its final content centered despite padded frames',()=>{
+  for(const [width,height] of [[612,1088],[1088,612],[612,765]]){
+    const first=logoPlacement(0,width,height,logoGeometry),middle=logoPlacement(14,width,height,logoGeometry),end=logoPlacement(LOGO_LAST_FRAME,width,height,logoGeometry);
+    assert.ok(first.offsetY < -height*.1 || first.offsetY < -end.height*.4);
+    assert.ok(first.y<middle.y&&middle.y<end.y);assert.equal(end.offsetY,0);
+    const bounds=logoGeometry.settledBounds,scale=end.width/logoGeometry.frameWidth;
+    assert.ok(Math.abs(end.x+(bounds.x+bounds.width/2)*scale-width/2)<1e-8);
+    assert.ok(Math.abs(end.y+(bounds.y+bounds.height/2)*scale-height/2)<1e-8);
+    assert.deepEqual(logoPlacement(LOGO_LAST_FRAME,width,height,logoGeometry),logoPlacement(LOGO_LAST_FRAME+60,width,height,logoGeometry));
+  }
+});

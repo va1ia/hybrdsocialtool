@@ -34,3 +34,8 @@ Browser verification: a 1.2-second test clip exported to approximately 4.54 seco
 ## Proportional editor frame
 
 Removed the logo-ending hint from Customize. The gray editor stage now sizes naturally to the rendered canvas, with 20 px padding and a separate action row. Photo canvas, crop geometry and JPEG output are 4:5 (1000×1250); videos retain their source aspect ratio. Browser verification measured a 402×502.5 photo display and a 402×714.75 portrait-video display, both with 20 px top padding.
+
+
+## Logo entrance correction
+
+Rebuilt animation masks from the union of all motion-frame alpha bounds, with transparent padding; final-frame-only cropping had clipped the moving logo at the top. Every frame was checked for a minimum three-pixel transparent safety margin. The logo now descends from above over 0.9 seconds using smooth easing, with a starting displacement capped by 14% of frame height / half the settled logo height. Placement uses the settled content bounds, so padding does not alter the final centered size or position. Asset revision queries refresh previously cached masks. Browser frame samples at 0.15, 0.3, 0.45, 0.7, 0.9 and 2.6 seconds verified complete top contours and a clear descent; MP4 export passed. Rebuild masks with scripts/prepare-logo-animation.py and the original renderer path.
