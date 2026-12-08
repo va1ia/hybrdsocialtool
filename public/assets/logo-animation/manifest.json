@@ -1,0 +1,28 @@
+{
+  "fps": 30,
+  "lastFrame": 76,
+  "duration": 2.533333333333333,
+  "tileSize": 512,
+  "frameWidth": 512,
+  "frameHeight": 512,
+  "columns": 8,
+  "framesPerSheet": 64,
+  "sheets": [
+    "mask-0.png",
+    "mask-1.png"
+  ],
+  "settledBounds": {
+    "x": 12.890236506973924,
+    "y": 18.976349302607645,
+    "width": 485.35597331716195,
+    "height": 484.1334141904185
+  },
+  "motionCrop": [
+    380,
+    -18,
+    3620,
+    3280
+  ],
+  "source": "Hybrid-Studio black/white alpha animation",
+  "revision": "drop-v2"
+}

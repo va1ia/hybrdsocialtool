@@ -1,5 +1,5 @@
 export const WIDTH = 612;
-export const HEIGHT = 792;
+export const HEIGHT = WIDTH * 5 / 4;
 export const EVENT_LAYOUTS = ['center', 'top', 'bottom'];
 export const EXAMPLE_TEXT = Object.freeze({
   left: 'Event name', center: 'New York, NY', right: '@hybrd.studios',
@@ -21,7 +21,7 @@ export function restoreState(value) {
     if (typeof value[key] === 'string') state[key] = value[key].slice(0, key === 'caption' ? 2200 : 700);
   }
   for (const [key, options] of Object.entries({
-    template: [...EVENT_LAYOUTS, 'archive'], stroke: ['lined', 'filled'], color: ['white', 'black'],
+    template: [...EVENT_LAYOUTS, 'archive', 'animation'], stroke: ['lined', 'filled'], color: ['white', 'black'],
     sentencePosition: ['center', 'bottom'], textMode: ['none', 'tags', 'sentence'], archivePosition: ['top', 'center'],
     imageKind: ['empty', 'upload'], step: ['templates', 'customize', 'preview'], previewTab: ['main', 'post']
   })) if (options.includes(value[key])) state[key] = value[key];

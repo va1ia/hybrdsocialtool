@@ -5,7 +5,7 @@ const root = resolve(import.meta.dirname, '..');
 const directory = resolve(root, 'pages-dist');
 const apiOrigin = new URL(process.env.HYBRD_API_ORIGIN || 'https://hybrd-social-studio.cocoon-stora-7868.chatgpt.site').origin;
 if (!apiOrigin.startsWith('https://')) throw new Error('The deployed API must use HTTPS.');
-const names = ['app.js', 'model.js', 'render.js', 'storage.js', 'paths.js'];
+const names = ['app.js', 'model.js', 'render.js', 'storage.js', 'paths.js', 'video.js', 'logo-animation.js'];
 const sources = await Promise.all(names.map(name => readFile(resolve(root, 'src', name), 'utf8')));
 const html = await readFile(resolve(root, 'public/index.html'), 'utf8');
 const styles = await readFile(resolve(root, 'public/style.css'), 'utf8');

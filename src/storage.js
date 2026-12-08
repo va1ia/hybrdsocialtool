@@ -27,3 +27,14 @@ export async function writeRecord(key, value) {
     transaction.onerror = () => reject(transaction.error);
   });
 }
+
+export async function deleteRecord(key) {
+  const database = await db();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('local', 'readwrite');
+    transaction.objectStore('local').delete(key);
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error);
+    transaction.onerror = () => reject(transaction.error);
+  });
+}

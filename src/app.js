@@ -1,14 +1,19 @@
 import { defaults, restoreState, shuffleStyle, clampCrop, WIDTH, HEIGHT } from './model.js';
-import { loadImage, loadArt, render } from './render.js';
-import { readRecord, writeRecord } from './storage.js';
+import { loadImage, loadArt, render as renderBase } from './render.js';
+import { readRecord, writeRecord, deleteRecord } from './storage.js';
 import { apiURL } from './paths.js';
+import { loadVideo, disposeVideo, recordVideo, mp4Type, exportSize, MAX_VIDEO_BYTES } from './video.js';
+
+import { loadLogoAnimation, animationTimeline } from './logo-animation.js';
 
 const $ = id => document.getElementById(id);
-const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', archive: 'Archive' };
+const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', archive: 'Archive', animation: 'Logo animation' };
 const icons = { upload: '65242.svg', shuffle: '03fa7.svg', preview: '202e0.svg', next: '20dbf.svg', back: '8c30f.svg', save: 'ad399.svg', refresh: '216e9.svg' };
 let state = defaults();
-let art, photo, photoBlob = null, photoURL = null, profile = null;
-let syncBusy = false, saveTimer, saveChain = Promise.resolve(), toastTimer;
+let art, photo, photoURL = null, profile = null;
+let video = null, videoAnimation = null, exportController = null, uploadRevision = 0;
+let syncBusy = false, toastTimer;
+let tailTime = null, tailPlaying = false, tailAnchor = 0;
 let cropDraft = null;
 let templateCanvases = [];
 const output = document.createElement('canvas');
@@ -20,17 +25,96 @@ function iconHTML(name) {
 function escapeHTML(text) { return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function showToast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
 function persist() {
-  try { localStorage.setItem('hybrd-state-v1', JSON.stringify(state)); } catch { /* IndexedDB remains available when localStorage is blocked. */ }
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveDraft, 180);
+  const settings = { ...state, imageKind: 'empty', crop: { ...defaults().crop } };
+  try { localStorage.setItem('hybrd-state-v1', JSON.stringify(settings)); } catch { /* Media is intentionally never persisted. */ }
 }
-function saveDraft() {
-  clearTimeout(saveTimer);
-  const snapshot = { state: structuredClone(state), photoBlob };
-  saveChain = saveChain.catch(() => {}).then(() => writeRecord('draft', snapshot)).catch(() => {
-    showToast('Browser storage is unavailable or full. Keep this page open to retain your image.');
+function timeLabel(seconds) { return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; }
+function previewDuration() { return video ? (state.template === 'animation' ? animationTimeline(video.duration).duration : video.duration) : 0; }
+function playhead() { return tailTime ?? video?.currentTime ?? 0; }
+function render(canvas, design, source, assets, pixels = 1000, overlays = true, pixelHeight = null) {
+  const frameState = source === video && design.template === 'animation' && design.animationTime === undefined ? { ...design, animationTime: playhead() } : design;
+  return renderBase(canvas, frameState, source, assets, pixels, overlays, pixelHeight);
+}
+function updateVideoControls() {
+  $('video-controls').hidden = !video;
+  $('crop-button').hidden = Boolean(video);
+  if (!video) return;
+  const playLabel = !video.paused || tailPlaying ? 'Pause' : 'Play';
+  const playButton = $('video-play');
+  // Preserve the pointer target between mousedown and mouseup while frames redraw.
+  if (playButton.getAttribute('aria-label') !== playLabel) {
+    playButton.setAttribute('aria-label', playLabel); playButton.title = playLabel;
+    playButton.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${playLabel === 'Play' ? '<path d="m8 5 11 7-11 7Z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'}</svg>`;
+  }
+  $('video-muted').checked = video.muted;
+  $('video-seek').max = previewDuration(); $('video-seek').value = playhead();
+  $('video-time').textContent = `${timeLabel(playhead())} / ${timeLabel(previewDuration())}`;
+  $('video-info').textContent = `${video.videoWidth} × ${video.videoHeight}`;
+  $('video-support').textContent = mp4Type(undefined, video.muted) ? '' : 'MP4 export is unavailable in this browser. Try the latest Safari or Chrome.';
+}
+function drawVideoFrame() {
+  if (!video || !art) return;
+  if (state.step !== 'preview') render($('artwork'), state, video, art);
+  const canvas = document.querySelector('#instagram-post .video-post-canvas');
+  if (canvas) render(canvas, state, video, art, 600);
+  updateVideoControls();
+}
+function pausePlayback() {
+  tailPlaying = false; cancelAnimationFrame(videoAnimation); video?.pause(); updateVideoControls();
+}
+function animateVideo() {
+  cancelAnimationFrame(videoAnimation);
+  const tick = () => {
+    if (!video || (video.paused && !tailPlaying)) return;
+    if (tailPlaying) {
+      tailTime = Math.min(previewDuration(), (performance.now() - tailAnchor) / 1000);
+      if (tailTime >= previewDuration()) tailPlaying = false;
+    }
+    drawVideoFrame();
+    if (!video.paused || tailPlaying) videoAnimation = requestAnimationFrame(tick);
+  };
+  tick();
+}
+function releaseMedia() {
+  cancelAnimationFrame(videoAnimation);
+  if (video) disposeVideo(video);
+  video = null; photo = null; tailTime = null; tailPlaying = false;
+  if (photoURL) URL.revokeObjectURL(photoURL);
+  photoURL = null;
+}
+function confirmLandscape() {
+  return new Promise(resolve => {
+    const dialog = $('landscape-dialog');
+    const done = value => { dialog.close(); resolve(value); };
+    $('landscape-continue').onclick = () => done(true); $('landscape-cancel').onclick = () => done(false);
+    dialog.oncancel = event => { event.preventDefault(); done(false); }; dialog.showModal();
   });
-  return saveChain;
+}
+async function saveVideo() {
+  if (!video || exportController) return;
+  pausePlayback();
+  const controller = new AbortController(); exportController = controller;
+  const dialog = $('export-dialog'); $('export-progress').value = 0;
+  $('export-status').textContent = 'Preparing…'; dialog.showModal();
+  const cancel = () => controller.abort(new DOMException('Export cancelled', 'AbortError'));
+  $('export-cancel').onclick = cancel; dialog.oncancel = event => { event.preventDefault(); cancel(); };
+  const snapshot = structuredClone(state);
+  const beforeUnload = event => { event.preventDefault(); event.returnValue = ''; };
+  window.addEventListener('beforeunload', beforeUnload);
+  try {
+    const { blob, width, height } = await recordVideo({ url: photoURL, muted: video.muted, signal: controller.signal,
+      outputDuration: duration => snapshot.template === 'animation' ? animationTimeline(duration).duration : duration,
+      draw: (canvas, source, size, time) => renderBase(canvas, { ...snapshot, animationTime: time }, source, art, size.width, true, size.height),
+      onProgress: percent => { $('export-progress').value = percent; $('export-status').textContent = percent === 100 ? 'Finishing…' : `Exporting · ${Math.floor(percent)}%`; }
+    });
+    downloadFile(new File([blob], `hybrd-${state.template}-${new Date().toISOString().slice(0, 10)}.mp4`, { type: 'video/mp4' }));
+    showToast(`MP4 saved · ${width} × ${height} px`);
+  } catch (error) { showToast(error.name === 'AbortError' ? 'Export cancelled. Your video is still ready to edit.' : error.message || 'Video export failed. Please try again.'); }
+  finally { window.removeEventListener('beforeunload', beforeUnload); dialog.close(); exportController = null; drawVideoFrame(); }
+}
+function downloadFile(file) {
+  const url = URL.createObjectURL(file); const link = document.createElement('a'); link.href = url; link.download = file.name;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 function segments(id, key, entries) {
   const parent = $(id); parent.replaceChildren();
@@ -55,10 +139,10 @@ function updateSegments() {
 }
 function updateControls() {
   updateSegments();
-  const archive = state.template === 'archive';
-  $('archive-options').hidden = !archive; $('event-options').hidden = archive;
-  $('stroke-row').hidden = state.template === 'center';
-  $('gradient-row').hidden = !archive && state.textMode === 'none';
+  const archive = state.template === 'archive', animation = state.template === 'animation';
+  $('archive-options').hidden = !archive; $('event-options').hidden = archive || animation;
+  $('stroke-row').hidden = state.template === 'center' || animation;
+  $('gradient-row').hidden = animation || (!archive && state.textMode === 'none');
   $('gradient-toggle').setAttribute('aria-checked', String(state.gradient));
   $('tag-fields').hidden = state.textMode !== 'tags'; $('sentence-field').hidden = state.textMode !== 'sentence';
   $('sentence-position-row').hidden = state.template !== 'center' || state.textMode !== 'sentence';
@@ -69,12 +153,13 @@ function drawAll() {
   if (!art) return;
   render($('artwork'), state, photo, art);
   for (const { canvas, template, button } of templateCanvases) {
-    render(canvas, { ...state, template }, photo, art, 300);
+    render(canvas, { ...state, template, ...(template === 'animation' ? { animationTime: Number.MAX_SAFE_INTEGER } : {}) }, photo, art, 300);
     button.classList.toggle('selected', state.template === template);
     button.setAttribute('aria-pressed', String(state.template === template));
     button.querySelector('.selection').innerHTML = state.template === template ? '<img src="./assets/ff0ab.svg" alt="">' : '';
   }
-  $('crop-button').disabled = !photo;
+  $('crop-button').disabled = !photo || Boolean(video);
+  updateVideoControls();
   if (state.step === 'preview') renderPreview();
 }
 function toolbar() {
@@ -89,13 +174,13 @@ function toolbar() {
     button.className = 'action-button' + (['next', 'save'].includes(name) ? ' primary' : '');
     button.innerHTML = iconHTML(name) + `<span class="action-label">${label}</span>`; button.dataset.action = name;
     button.setAttribute('aria-label', name === 'refresh' ? 'Refresh preview data' : label);
-    button.disabled = (name === 'refresh' && syncBusy) || (name === 'save' && !photo);
+    button.disabled = (name === 'refresh' && syncBusy) || (name === 'save' && (!photo || (state.template === 'animation' && !video)));
     button.onclick = () => action(name); $('toolbar').append(button);
   }
   // Upload remains available on the editor while Shuffle keeps its toolbar slot.
   if (state.step === 'customize') {
     const upload = document.createElement('button'); upload.type = 'button'; upload.className = 'text-button';
-    upload.id = 'change-photo'; upload.textContent = photo ? 'Change photo' : 'Upload photo'; upload.onclick = () => action('upload');
+    upload.id = 'change-photo'; upload.textContent = photo ? 'Change media' : 'Upload photo or video'; upload.onclick = () => action('upload');
     $('art-meta-upload')?.remove();
     const wrapper = document.createElement('span'); wrapper.id = 'art-meta-upload'; wrapper.append(upload);
     $('art-section').querySelector('.art-meta').append(wrapper);
@@ -121,7 +206,7 @@ function resetSettings() {
   state = { ...defaults(), step: state.step, imageKind: state.imageKind, template: state.template };
 }
 async function action(name) {
-  if (!art) return;
+  if (!art || exportController) return;
   if (name === 'back') {
     if (state.step === 'preview') return showStep('customize');
     const keep = await askKeep(); if (keep === null) return;
@@ -131,48 +216,75 @@ async function action(name) {
     $('file-input').value = ''; $('file-input').click();
   }
   if (name === 'shuffle') {
+    pausePlayback(); tailTime = null;
     state = shuffleStyle(state); updateControls(); drawAll(); toolbar(); persist();
   }
   if (name === 'next') showStep('customize');
   if (name === 'preview') showStep('preview');
   if (name === 'refresh') refreshProfile();
-  if (name === 'save') await exportJPEG();
+  if (name === 'save') { if (video) await saveVideo(); else await exportJPEG(); }
 }
 function buildTemplates() {
-  for (const template of ['center', 'top', 'bottom', 'archive']) {
+  for (const template of ['center', 'top', 'bottom', 'archive', 'animation']) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'template-card';
     button.setAttribute('aria-label', names[template] + ' template');
     const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true');
     const selection = document.createElement('span'); selection.className = 'selection'; selection.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span'); label.className = 'template-name'; label.textContent = names[template];
     button.append(canvas, selection, label);
-    button.onclick = () => { state.template = template; updateControls(); drawAll(); persist(); };
-    $(template === 'archive' ? 'archive-templates' : 'event-templates').append(button);
+    button.onclick = () => { pausePlayback(); tailTime = null; state.template = template; if (template === 'animation') state.color = 'white'; updateControls(); drawAll(); toolbar(); persist(); };
+    $(template === 'animation' ? 'animation-templates' : template === 'archive' ? 'archive-templates' : 'event-templates').append(button);
     templateCanvases.push({ button, canvas, template });
+  }
+  for (const id of ['event-templates', 'archive-templates', 'animation-templates']) {
+    const group = $(id);
+    for (const label of group.querySelectorAll('.template-name')) label.hidden = group.children.length < 2;
   }
 }
 async function fileChanged(event) {
-  const file = event.target.files[0]; if (!file) return;
-  if (file.size > 40 * 1024 * 1024) return showToast('Choose an image smaller than 40 MB.');
-  let url;
+  const file = event.target.files[0]; if (!file || exportController) return;
+  const revision = ++uploadRevision;
+  const videoFile = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
+  if (file.size > (videoFile ? MAX_VIDEO_BYTES : 40 * 1024 * 1024)) return showToast(videoFile ? 'Choose a video smaller than 250 MB.' : 'Choose an image smaller than 40 MB.');
+  let url = URL.createObjectURL(file), decoded;
   try {
-    url = URL.createObjectURL(file); const decoded = await loadImage(url);
-    const longest = Math.max(decoded.naturalWidth, decoded.naturalHeight);
-    let nextBlob = file, nextPhoto = decoded, nextURL = url;
-    if (longest > 3200) {
-      const canvas = document.createElement('canvas'); const factor = 3200 / longest;
-      canvas.width = Math.round(decoded.naturalWidth * factor); canvas.height = Math.round(decoded.naturalHeight * factor);
-      const context = canvas.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(decoded, 0, 0, canvas.width, canvas.height);
-      nextBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .96));
-      if (!nextBlob) throw new Error('This image could not be processed. Try a smaller JPEG.');
-      nextURL = URL.createObjectURL(nextBlob); nextPhoto = await loadImage(nextURL); URL.revokeObjectURL(url);
+    if (videoFile) {
+      decoded = await loadVideo(url);
+      if (revision !== uploadRevision || exportController) return;
+      if (decoded.videoWidth > decoded.videoHeight && !await confirmLandscape()) return;
+    } else {
+      decoded = await loadImage(url);
+      const longest = Math.max(decoded.naturalWidth, decoded.naturalHeight);
+      if (longest > 3200) {
+        const canvas = document.createElement('canvas'); const factor = 3200 / longest;
+        canvas.width = Math.round(decoded.naturalWidth * factor); canvas.height = Math.round(decoded.naturalHeight * factor);
+        const context = canvas.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(decoded, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .96));
+        if (!blob) throw new Error('This image could not be processed. Try a smaller JPEG.');
+        URL.revokeObjectURL(url); url = URL.createObjectURL(blob); decoded = await loadImage(url);
+      }
     }
-    if (photoURL) URL.revokeObjectURL(photoURL);
-    photo = nextPhoto; photoURL = nextURL; photoBlob = nextBlob;
+    if (revision !== uploadRevision || exportController) return;
+    releaseMedia(); photoURL = url; photo = decoded;
+    if (videoFile) {
+      video = decoded; video.muted = false;
+      video.onplay = animateVideo;
+      video.onpause = () => { if (!tailPlaying) cancelAnimationFrame(videoAnimation); drawVideoFrame(); };
+      video.onseeked = drawVideoFrame; video.onended = () => {
+        if (tailTime !== null) return drawVideoFrame();
+        if (state.template === 'animation' && previewDuration() > video.duration) { tailTime = video.duration; tailPlaying = true; tailAnchor = performance.now() - tailTime * 1000; animateVideo(); }
+        else drawVideoFrame();
+      };
+      video.onerror = () => showToast('This video could not be played. Try exporting it as an H.264 MP4.');
+    }
     state.imageKind = 'upload'; state.crop = { zoom: 1, x: 0, y: 0, angle: 0 };
-    drawAll(); updateControls(); toolbar(); persist(); await saveDraft(); openCrop();
-  } catch (error) { if (url && url !== photoURL) URL.revokeObjectURL(url); showToast(error.message || 'This image format is not supported. Try a JPEG or PNG.'); }
+    // Invalidate only the custom post when switching between image and video.
+    renderedPostProfile = undefined;
+    drawAll(); updateControls(); toolbar(); persist();
+    if (!videoFile) openCrop();
+  } catch (error) { showToast(error.message || 'This media format is not supported. Try a JPEG or H.264 MP4.'); }
+  finally { if (url !== photoURL) { if (videoFile && decoded) disposeVideo(decoded); URL.revokeObjectURL(url); } }
 }
 async function exportJPEG() {
   if (!photo) return showToast('Upload a photo before saving.');
@@ -187,7 +299,7 @@ async function exportJPEG() {
     }
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.name;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    showToast('JPEG saved · 1000 × 1294 px');
+    showToast('JPEG saved · 1000 × 1250 px');
   } catch (error) { showToast(error.message); }
 }
 function croppedArtwork() { render(output, state, photo, art, 1000); return output.toDataURL('image/jpeg', .94); }
@@ -237,16 +349,19 @@ function renderPreview() {
     };
   } else {
     const customImage = $('instagram-post').querySelector('.ig-post-image img');
-    if (renderedPostProfile === profile && renderedPostCaption === state.caption && customImage) {
+    const videoCanvas = video && $('instagram-post').querySelector('.video-post-canvas');
+    if (renderedPostProfile === profile && renderedPostCaption === state.caption && videoCanvas) { render(videoCanvas, state, video, art, 600); return; }
+    if (renderedPostProfile === profile && renderedPostCaption === state.caption && customImage && !video) {
       customImage.src = dataURL;
       return;
     }
     renderedPostProfile = profile; renderedPostCaption = state.caption;
     $('instagram-post').innerHTML = `<div class="ig-detail-nav"><button class="ig-detail-back" aria-label="Back to profile" type="button"><img src="./assets/8c30f.svg" alt=""></button><div><span class="ig-detail-account">HYBRD.STUDIOS</span><strong>Posts</strong></div><span class="ig-nav-spacer"></span></div>
       <div class="ig-post-heading">${avatarHTML}<div class="account">hybrd.studios</div><span class="ig-post-menu" aria-hidden="true">${instagramIcon('more')}</span></div>
-      <div class="ig-post-image"><img src="${dataURL}" alt="Your full image in the post preview"></div>
+      <div class="ig-post-image">${video ? '<canvas class="video-post-canvas" aria-label="Your video with HYBRD effects"></canvas>' : `<img src="${dataURL}" alt="Your full image in the post preview">`}</div>
       <div class="ig-post-actions" aria-hidden="true"><img src="./assets/f6e7d.svg" alt=""><img src="./assets/216f4.svg" alt=""><img src="./assets/5a012.svg" alt=""><img src="./assets/026c7.svg" alt=""></div>
       ${state.caption ? `<div class="ig-caption"><strong>hybrd.studios</strong> ${escapeHTML(state.caption)}</div>` : ''}${navigation}`;
+    if (video) render($('instagram-post').querySelector('.video-post-canvas'), state, video, art, 600);
     $('instagram-post').querySelector('.ig-detail-back').onclick = () => {
       state.previewTab = 'main'; updateSegments(); renderPreview(); persist();
     };
@@ -304,6 +419,7 @@ async function loadSharedProfile() {
   } catch { /* The local snapshot remains available when shared storage is offline. */ }
 }
 function openCrop() {
+  if (video) return;
   if (!photo) return showToast('Upload a photo to adjust the crop.');
   cropDraft = { ...state.crop }; $('crop-dialog').showModal(); drawCrop();
 }
@@ -360,12 +476,10 @@ async function initialize() {
   try {
     const storedState = (() => { try { return JSON.parse(localStorage.getItem('hybrd-state-v1')); } catch { return null; } })();
     const draft = await readRecord('draft').catch(() => null); state = restoreState(storedState || draft?.state);
+    await deleteRecord('draft').catch(() => {});
     profile = await readRecord('profile').catch(() => null);
-    art = await loadArt();
-    if (state.imageKind === 'upload' && draft?.photoBlob) {
-      photoBlob = draft.photoBlob; photoURL = URL.createObjectURL(photoBlob);
-      try { photo = await loadImage(photoURL); } catch { state.imageKind = 'empty'; photoBlob = null; }
-    } else state.imageKind = 'empty';
+    art = await loadArt(); art.logoAnimation = await loadLogoAnimation();
+    state.imageKind = 'empty'; state.crop = { ...defaults().crop };
     buildTemplates();
     segments('stroke-control', 'stroke', [['lined', 'Lined'], ['filled', 'Filled']]);
     segments('color-control', 'color', [['white', 'White'], ['black', 'Black']]);
@@ -377,6 +491,24 @@ async function initialize() {
       $(id).oninput = event => { state[key] = event.target.value; drawAll(); persist(); };
     }
     $('gradient-toggle').onclick = () => { state.gradient = !state.gradient; updateControls(); drawAll(); persist(); };
+    $('video-play').onclick = async () => {
+      if (!video || exportController) return;
+      try {
+        if (!video.paused || tailPlaying) return pausePlayback();
+        if (playhead() >= previewDuration() - .001) { tailTime = null; video.currentTime = 0; }
+        if (tailTime !== null && tailTime >= video.duration) { tailPlaying = true; tailAnchor = performance.now() - tailTime * 1000; animateVideo(); }
+        else await video.play();
+      }
+      catch { showToast('Playback could not start. Try an H.264 MP4.'); }
+    };
+    $('video-seek').oninput = event => { if (video && !exportController) {
+      const time = Number(event.target.value), wasPlaying = !video.paused || tailPlaying;
+      pausePlayback();
+      if (time >= video.duration && previewDuration() > video.duration) { tailTime = time; video.currentTime = video.duration; if (wasPlaying && time < previewDuration()) { tailPlaying = true; tailAnchor = performance.now() - time * 1000; animateVideo(); } }
+      else { tailTime = null; video.currentTime = Math.min(time, video.duration); if (wasPlaying) video.play().catch(() => showToast('Playback could not start.')); }
+      drawVideoFrame();
+    } };
+    $('video-muted').onchange = event => { if (video) { video.muted = event.target.checked; updateVideoControls(); } };
     $('file-input').onchange = fileChanged; attachCrop(); showStep(state.step); loadSharedProfile();
     document.addEventListener('click', event => {
       const button = event.target.closest('button');
@@ -384,7 +516,7 @@ async function initialize() {
         button.animate([{ filter: 'brightness(1.45)' }, { filter: 'brightness(1)' }], { duration: 220 });
       }
     });
-    window.addEventListener('pagehide', () => { try { localStorage.setItem('hybrd-state-v1', JSON.stringify(state)); } catch {} saveDraft(); });
+    window.addEventListener('pagehide', () => { persist(); video?.pause(); exportController?.abort(new DOMException('Page closed', 'AbortError')); });
   } catch (error) {
     showToast('The editor could not load. Refresh this page to try again.'); console.error(error);
   }

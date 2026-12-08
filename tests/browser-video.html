@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>HYBRD local video checks</title>
+<style>body{background:#202020;color:white;font:16px system-ui;padding:30px}button,a{display:inline-block;padding:12px;margin:10px;color:inherit}video{max-height:400px;max-width:500px}pre{white-space:pre-wrap}</style>
+<h1>HYBRD local video checks</h1><button id="generate">Generate test clips</button><button id="hd">Generate HD portrait</button><button id="modules">Check export module</button><p id="status"></p><div id="files"></div><pre id="report"></pre>
+<label>Inspect exported video <input type="file" id="inspect" accept="video/*"></label><video id="player" controls></video><pre id="inspection"></pre>
+<div><button id="upload-portrait">Upload portrait into editor</button><button id="upload-landscape">Upload landscape into editor</button><button id="upload-image">Upload image into editor</button><button id="inspect-latest">Inspect latest editor export</button><button id="refresh-editor">Refresh editor</button><button id="check-storage">Inspect storage</button></div><iframe id="editor" src="/" style="width:100%;height:850px;border:1px solid #777"></iframe><pre id="storage"></pre>
+<script type="module">
+import {recordVideo, loadVideo, disposeVideo, mp4Type} from './src/video.js';
+const $=id=>document.getElementById(id); let fixtures={}, fixtureBlobs={}, exported;
+const report=value=>{$('report').textContent+=JSON.stringify(value)+'\n';};
+report({mp4:mp4Type(), capture:!!HTMLCanvasElement.prototype.captureStream});
+async function generate(w,h,name){
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+ const audio=new AudioContext();await audio.resume();const osc=audio.createOscillator(),gain=audio.createGain(),dest=audio.createMediaStreamDestination();gain.gain.value=.15;osc.connect(gain).connect(dest);osc.frequency.value=440;osc.start();
+ const stream=c.captureStream(30);stream.addTrack(dest.stream.getAudioTracks()[0]);const type=mp4Type()||'video/webm';const r=new MediaRecorder(stream,{mimeType:type});const chunks=[];r.ondataavailable=e=>chunks.push(e.data);
+ const start=performance.now();let frame;function draw(){let t=(performance.now()-start)/1000;x.fillStyle='#387a83';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='24px sans-serif';x.fillText('HYBRD VIDEO TEST',20,70);x.fillText(t.toFixed(1)+'s',20,110);x.fillStyle='#ee9e68';x.fillRect((t*80)%(w-45),h/2,45,45);frame=requestAnimationFrame(draw)}draw();r.start();await new Promise(a=>setTimeout(a,4000));await new Promise(a=>{r.onstop=a;r.stop()});cancelAnimationFrame(frame);stream.getTracks().forEach(t=>t.stop());osc.stop();await audio.close();const blob=new Blob(chunks,{type});const url=URL.createObjectURL(blob);fixtures[name]=url;fixtureBlobs[name]=blob;const a=document.createElement('a');a.href=url;a.download=name+(type.startsWith('video/mp4')?'.mp4':'.webm');a.textContent='Download '+name;$('files').append(a);report({fixture:name,bytes:blob.size,width:w,height:h});
+}
+$('hd').onclick=async()=>{await generate(1080,1920,'portrait');$('status').textContent='HD fixture ready'};
+$('generate').onclick=async()=>{try{$('status').textContent='Generating';await generate(360,640,'portrait');await generate(640,360,'landscape');$('status').textContent='Fixtures ready'}catch(e){report({error:e.stack})}};
+$('modules').onclick=async()=>{try{for(const muted of [false,true]){const result=await recordVideo({url:fixtures.portrait,muted,signal:new AbortController().signal,draw:(canvas,v,size)=>{canvas.width=size.width;canvas.height=size.height;canvas.getContext('2d').drawImage(v,0,0,size.width,size.height)},onProgress:p=>{$('status').textContent='Export '+muted+': '+p.toFixed(0)}});const a=document.createElement('a');a.href=URL.createObjectURL(result.blob);a.download='module-'+muted+'.mp4';a.textContent='Download module '+muted;$('files').append(a);report({moduleExport:muted,bytes:result.blob.size,width:result.width,height:result.height})} $('status').textContent='Module exports passed'}catch(e){report({moduleError:e.stack})}};
+async function inspect(file) {try{const bytes=await file.arrayBuffer();const player=$('player');player.src=URL.createObjectURL(file);await new Promise((a,b)=>{player.onloadeddata=a;player.onerror=b});let audio;try{const ctx=new AudioContext();const buffer=await ctx.decodeAudioData(bytes.slice(0));const samples=buffer.getChannelData(0);let peak=0,first=-1;for(let i=0;i<samples.length;i++){peak=Math.max(peak,Math.abs(samples[i]));if(first<0&&Math.abs(samples[i])>.02)first=i/buffer.sampleRate}audio={duration:buffer.duration,channels:buffer.numberOfChannels,peak,first};await ctx.close()}catch(error){audio={decodeError:error.message}}$('inspection').textContent=JSON.stringify({name:file.name,bytes:file.size,width:player.videoWidth,height:player.videoHeight,duration:player.duration,audio})}catch(e){$('inspection').textContent=e.stack}};
+$('inspect').onchange=e=>inspect(e.target.files[0]);
+
+const editor=$('editor');
+function installCapture(){const win=editor.contentWindow;win.HTMLAnchorElement.prototype.click=function(){if(this.download.startsWith('hybrd-')){const name=this.download;win.fetch(this.href).then(r=>r.blob()).then(blob=>{exported=new File([blob],name,{type:blob.type});report({editorExport:name,bytes:blob.size})})}}}
+editor.onload=installCapture;if(editor.contentDocument.readyState==='complete')installCapture();
+function upload(blob,name){const win=editor.contentWindow;const input=win.document.getElementById('file-input');const dt=new win.DataTransfer();dt.items.add(new win.File([blob],name,{type:blob.type}));input.files=dt.files;input.dispatchEvent(new win.Event('change',{bubbles:true}))}
+$('upload-portrait').onclick=()=>upload(fixtureBlobs.portrait,'portrait.mp4');
+$('upload-landscape').onclick=()=>upload(fixtureBlobs.landscape,'landscape.mp4');
+$('upload-image').onclick=async()=>{const c=document.createElement('canvas');c.width=800;c.height=1000;c.getContext('2d').fillRect(0,0,800,1000);upload(await new Promise(a=>c.toBlob(a,'image/png')),'image.png')};
+$('inspect-latest').onclick=()=>inspect(exported);
+$('refresh-editor').onclick=()=>editor.contentWindow.location.reload();
+$('check-storage').onclick=async()=>{const {readRecord}=await import('./src/storage.js');$('storage').textContent=JSON.stringify({settings:JSON.parse(localStorage.getItem('hybrd-state-v1')),draft:await readRecord('draft')||null})};
+</script>

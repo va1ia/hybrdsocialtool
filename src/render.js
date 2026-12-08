@@ -1,6 +1,10 @@
-import { WIDTH, HEIGHT, imageRect } from './model.js';
+import { WIDTH, HEIGHT as IMAGE_HEIGHT, imageRect } from './model.js';
+import { drawLogoAnimation, logoFrame, LOGO_LAST_FRAME, animationTimeline } from './logo-animation.js';
 const loaded = new Map();
 export function loadImage(url) {
+  if (url.startsWith('blob:')) return new Promise((resolve, reject) => {
+    const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('This image could not be opened. Try a JPEG, PNG, or WebP image.')); image.src = url;
+  });
   if (!loaded.has(url)) loaded.set(url, new Promise((resolve, reject) => {
     const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { loaded.delete(url); reject(new Error('This image could not be opened. Try a JPEG, PNG, or WebP image.')); }; image.src = url;
   }));
@@ -63,7 +67,7 @@ function drawParagraph(ctx, layout) {
   layout.lines.forEach((line, index) => ctx.fillText(line, layout.x, layout.top + index * layout.lineHeight));
   ctx.restore();
 }
-function centeredBackdrop(ctx, state, top, bottom) {
+function centeredBackdrop(ctx, state, top, bottom, frameHeight = IMAGE_HEIGHT) {
   const center = (top + bottom) / 2;
   const radius = Math.max(250, (bottom - top) / 2 + 180);
   const start = center - radius, end = center + radius;
@@ -77,7 +81,7 @@ function centeredBackdrop(ctx, state, top, bottom) {
     const alpha = index === 0 || index === 8 ? 0 : opacity * Math.sin(Math.PI * position) ** 2;
     gradient.addColorStop(position, `rgba(${rgb},${alpha})`);
   }
-  ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.restore();
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, frameHeight); ctx.restore();
 }
 
 function applyTextBackdrop(ctx, state) {
@@ -86,26 +90,36 @@ function applyTextBackdrop(ctx, state) {
     ctx.shadowBlur = 3; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
   }
 }
-export function render(canvas, state, photo, art, pixels = 1000, overlays = true) {
-  const height = Math.round(pixels * HEIGHT / WIDTH);
+export function render(canvas, state, photo, art, pixels = 1000, overlays = true, pixelHeight = null) {
+  const isVideo = Boolean(photo?.videoWidth);
+  const HEIGHT = isVideo ? WIDTH * photo.videoHeight / photo.videoWidth : IMAGE_HEIGHT;
+  const height = pixelHeight ?? Math.round(pixels * HEIGHT / WIDTH);
   if (canvas.width !== pixels || canvas.height !== height) { canvas.width = pixels; canvas.height = height; }
   const ctx = canvas.getContext('2d'); ctx.setTransform(pixels / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#747474'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  if (photo) {
-    const rect = imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
+  const animationTime = state.animationTime ?? photo?.currentTime ?? 0;
+  const blackTail = isVideo && state.template === 'animation' && animationTime >= photo.duration && animationTimeline(photo.duration).duration > photo.duration;
+  if (blackTail) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+  if (photo && !blackTail) {
+    const rect = isVideo ? { x: 0, y: 0, width: WIDTH, height: HEIGHT, radians: 0 }
+      : imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.save(); ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2); ctx.rotate(rect.radians);
     ctx.drawImage(photo, -rect.width / 2, -rect.height / 2, rect.width, rect.height); ctx.restore();
   }
   if (!overlays) return;
+  if (state.template === 'animation') {
+    drawLogoAnimation(ctx, art.logoAnimation, isVideo ? logoFrame(animationTime, photo.duration) : LOGO_LAST_FRAME, WIDTH, HEIGHT, state.color);
+    return;
+  }
   const color = state.color;
   ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
   if (state.template === 'archive') {
     const layout = layoutParagraph(ctx, state.archiveText,
-      { x: 306, y: state.archivePosition === 'top' ? 16 : 355, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
+      { x: 306, y: state.archivePosition === 'top' ? 16 : HEIGHT / 2 - 41, width: 550, fontSize: 42, lineHeight: 50, maxHeight: 360, centered: state.archivePosition === 'center', weight: 300 });
     if (state.gradient && state.archiveText.trim() && state.archivePosition === 'center') {
-      centeredBackdrop(ctx, state, layout.top, layout.top + layout.height);
+      centeredBackdrop(ctx, state, layout.top, layout.top + layout.height, HEIGHT);
     } else if (state.gradient && state.archiveText.trim()) {
       ctx.save();
       const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -122,7 +136,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     ctx.restore();
     const logo = state.stroke === 'lined' ? art.archiveLined : art.archiveFilled;
     const width = state.stroke === 'lined' ? 46.394 : 45.532;
-    drawAsset(ctx, logo, (WIDTH - width) / 2, 680, width, 72, color);
+    drawAsset(ctx, logo, (WIDTH - width) / 2, HEIGHT - 112, width, 72, color);
     return;
   }
   const hasSentence = state.textMode === 'sentence' && state.sentence.trim();
@@ -132,9 +146,9 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const centeredSentence = centerLogo && hasSentence && state.sentencePosition !== 'bottom';
   const wordmarkWidth = centerLogo ? 352 : 558.6;
   const wordmarkHeight = centerLogo ? 47.3023 : wordmarkWidth * 75.0655 / 558.6;
-  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? 704.935 : (HEIGHT - wordmarkHeight) / 2;
+  let wordmarkY = state.template === 'top' ? 20 : state.template === 'bottom' ? HEIGHT - 87.065 : (HEIGHT - wordmarkHeight) / 2;
   const sentenceLayout = hasSentence ? layoutParagraph(ctx, state.sentence,
-    { x: 306, y: textAtTop ? 14 : 700,
+    { x: 306, y: textAtTop ? 14 : HEIGHT - 92,
       width: centeredSentence ? 399 : 570, fontSize: 25, lineHeight: 30, maxHeight: textAtTop ? 76 : 210, weight: centerLogo ? 500 : 400,
       letterSpacing: centerLogo ? -1.75 : 0, opacity: centeredSentence ? .8 : 1 }) : null;
   if (sentenceLayout && (state.template === 'top' || (centerLogo && !centeredSentence))) {
@@ -149,7 +163,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     sentenceLayout.top = wordmarkY + wordmarkHeight + gap;
   }
   if (state.gradient && centeredSentence) {
-    centeredBackdrop(ctx, state, wordmarkY, sentenceLayout.top + sentenceLayout.height);
+    centeredBackdrop(ctx, state, wordmarkY, sentenceLayout.top + sentenceLayout.height, HEIGHT);
   } else if (state.gradient && (hasTags || hasSentence)) {
     ctx.save();
     const extent = Math.max(color === 'white' ? 142 : 240, sentenceLayout ? sentenceLayout.height + 60 : 0);
@@ -174,7 +188,7 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     for (const { text, x, align, max } of positions) {
       let size = 25; ctx.font = `400 ${size}px "Albert Sans"`;
       while (ctx.measureText(text).width > max && size > 10) { size -= .5; ctx.font = `400 ${size}px "Albert Sans"`; }
-      ctx.textAlign = align; ctx.fillText(text, x, textAtTop ? 12 : 744, max);
+      ctx.textAlign = align; ctx.fillText(text, x, textAtTop ? 12 : HEIGHT - 48, max);
     }
   }
   if (hasSentence) {
