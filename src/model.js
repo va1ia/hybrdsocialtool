@@ -21,7 +21,7 @@ export function restoreState(value) {
     if (typeof value[key] === 'string') state[key] = value[key].slice(0, key === 'caption' ? 2200 : 700);
   }
   for (const [key, options] of Object.entries({
-    template: [...EVENT_LAYOUTS, 'archive'], stroke: ['lined', 'filled'], color: ['white', 'black'],
+    template: [...EVENT_LAYOUTS, 'archive', 'animation'], stroke: ['lined', 'filled'], color: ['white', 'black'],
     sentencePosition: ['center', 'bottom'], textMode: ['none', 'tags', 'sentence'], archivePosition: ['top', 'center'],
     imageKind: ['empty', 'upload'], step: ['templates', 'customize', 'preview'], previewTab: ['main', 'post']
   })) if (options.includes(value[key])) state[key] = value[key];

@@ -41,7 +41,7 @@ export async function loadVideo(url, signal) {
     return video;
   } catch (error) { disposeVideo(video); throw error; }
 }
-export async function recordVideo({ url, muted, draw, signal, onProgress }) {
+export async function recordVideo({ url, muted, draw, signal, onProgress, outputDuration = duration => duration }) {
   const mimeType = mp4Type(undefined, muted);
   if (!mimeType || !HTMLCanvasElement.prototype.captureStream) throw new Error('MP4 export is unavailable in this browser. Try the latest Safari or Chrome.');
   let video, audio, source, destination, stream, recorder, animation, watchdog, result;
@@ -57,7 +57,9 @@ export async function recordVideo({ url, muted, draw, signal, onProgress }) {
     }
     video = await loadVideo(url, signal);
     const size = exportSize(video.videoWidth, video.videoHeight);
-    draw(canvas, video, size);
+    const totalDuration = Math.max(video.duration, outputDuration(video.duration));
+    let tailStart = null;
+    draw(canvas, video, size, 0);
     stream = canvas.captureStream(30);
     if (!muted) {
       source = audio.createMediaElementSource(video); destination = audio.createMediaStreamDestination(); source.connect(destination);
@@ -75,7 +77,7 @@ export async function recordVideo({ url, muted, draw, signal, onProgress }) {
       recorder.onstop = () => {
         if (settled) return;
         settled = true;
-        if (!video.ended) reject(new Error('The encoder stopped before the video finished. Please try again.'));
+        if (!video.ended || !finished) reject(new Error('The encoder stopped before the video finished. Please try again.'));
         else resolve();
       };
       recorder.onerror = () => fail(new Error('Video encoding failed. Try a smaller video or another browser.'));
@@ -93,8 +95,10 @@ export async function recordVideo({ url, muted, draw, signal, onProgress }) {
     const mediaError = () => fail(new Error('Video playback failed during export. Try an H.264 MP4.'));
     const tick = () => {
       if (finished || signal.aborted) return;
-      try { draw(canvas, video, size); onProgress(Math.min(99, video.currentTime / video.duration * 100)); }
+      const time = tailStart === null ? video.currentTime : Math.min(totalDuration, video.duration + (performance.now() - tailStart) / 1000);
+      try { draw(canvas, video, size, time); onProgress(Math.min(99, time / totalDuration * 100)); }
       catch (error) { fail(error); return; }
+      if (tailStart !== null && time >= totalDuration) { finished = true; if (recorder.state !== 'inactive') recorder.stop(); return; }
       animation = requestAnimationFrame(tick);
     };
     signal.addEventListener('abort', abort, { once: true });
@@ -102,7 +106,8 @@ export async function recordVideo({ url, muted, draw, signal, onProgress }) {
     video.addEventListener('error', mediaError);
     video.onended = () => {
       if (finished) return;
-      try { draw(canvas, video, size); } catch (error) { fail(error); return; }
+      if (totalDuration > video.duration) { tailStart = performance.now(); return; }
+      try { draw(canvas, video, size, video.duration); } catch (error) { fail(error); return; }
       finished = true;
       if (recorder.state !== 'inactive') recorder.stop();
     };
@@ -110,7 +115,7 @@ export async function recordVideo({ url, muted, draw, signal, onProgress }) {
       if (signal.aborted) throw signal.reason;
       if (document.hidden) throw new Error('Keep this page visible while exporting.');
       recorder.start(1000);
-      watchdog = setTimeout(() => fail(new Error('Export timed out. Try a shorter video and keep this page visible.')), (video.duration + 45) * 1000);
+      watchdog = setTimeout(() => fail(new Error('Export timed out. Try a shorter video and keep this page visible.')), (totalDuration + 45) * 1000);
       await video.play(); tick(); await stopped;
       if (signal.aborted) throw signal.reason;
       const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });

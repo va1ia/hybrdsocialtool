@@ -18,3 +18,14 @@ Remaining before merging: real-device iPhone/Safari testing, representative phon
 ## Repeat browser checks locally
 
 Run `npm run dev`. Temporarily copy `tests/browser-video.html` to `public/__video-check.html` and open `http://127.0.0.1:5173/__video-check.html`. Generate synthetic clips, upload them into the embedded editor, save, then inspect the generated file's dimensions, duration and audio. The harness captures the editor's download blob for inspection; it does not publish media or change production code. Remove the temporary public file before building. Keep the page visible while exporting.
+
+
+## Logo animation ending — December 8, 2026
+
+The template picker now includes **Logo animation**, using the existing HYBRD STUDIO black/white transparent animation. White is selected by default. Original motion frames were sampled at 30 fps into two alpha-mask sheets; one reusable tile applies the selected color. The complete logo group stays centered with preserved proportions. Event/Archive templates retain their existing full-length overlays.
+
+The animation takes 76/30 seconds to settle, then holds its final frame for two seconds. On clips at least 4.533 seconds long, it starts at `source duration - 4.533`; all earlier frames have no template effects and the clip duration stays unchanged. Shorter clips start the logo at zero and continue on black after the source ends, through the same final two-second hold. Original audio ends with the source; no audio is repeated during the black extension. Preview playback, scrubbing and export share this timeline.
+
+UI changes: fixed-width icon-only play/pause with accessible labels; source dimensions only; smaller export status text with extra top padding; removed session-storage footer. The Pages packager includes both video modules, and the Worker policy permits locally selected blob videos.
+
+Browser verification: a 1.2-second test clip exported to approximately 4.54 seconds; sampled frames after the source ended had a black background and centered white logo. A seven-second clip exported to approximately 7.00 seconds with its original background through the ending. Playback preview advanced through the black extension to 4.533 seconds. Button width was 40 px, export status text 12 px and dialog top padding 30 px. No main merge or production publication was performed.

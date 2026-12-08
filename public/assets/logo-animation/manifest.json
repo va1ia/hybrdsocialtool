@@ -1,0 +1,15 @@
+{
+  "fps": 30,
+  "lastFrame": 76,
+  "duration": 2.533333333333333,
+  "tileSize": 512,
+  "frameWidth": 512,
+  "frameHeight": 511,
+  "columns": 8,
+  "framesPerSheet": 64,
+  "sheets": [
+    "mask-0.png",
+    "mask-1.png"
+  ],
+  "source": "Hybrid-Studio black/white alpha animation"
+}

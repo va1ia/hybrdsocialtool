@@ -1,4 +1,5 @@
 import { WIDTH, HEIGHT as IMAGE_HEIGHT, imageRect } from './model.js';
+import { drawLogoAnimation, logoFrame, LOGO_LAST_FRAME, animationTimeline } from './logo-animation.js';
 const loaded = new Map();
 export function loadImage(url) {
   if (url.startsWith('blob:')) return new Promise((resolve, reject) => {
@@ -97,7 +98,10 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
   const ctx = canvas.getContext('2d'); ctx.setTransform(pixels / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.fillStyle = '#747474'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  if (photo) {
+  const animationTime = state.animationTime ?? photo?.currentTime ?? 0;
+  const blackTail = isVideo && state.template === 'animation' && animationTime >= photo.duration && animationTimeline(photo.duration).duration > photo.duration;
+  if (blackTail) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+  if (photo && !blackTail) {
     const rect = isVideo ? { x: 0, y: 0, width: WIDTH, height: HEIGHT, radians: 0 }
       : imageRect(state.crop, photo.naturalWidth || photo.width, photo.naturalHeight || photo.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -105,6 +109,10 @@ export function render(canvas, state, photo, art, pixels = 1000, overlays = true
     ctx.drawImage(photo, -rect.width / 2, -rect.height / 2, rect.width, rect.height); ctx.restore();
   }
   if (!overlays) return;
+  if (state.template === 'animation') {
+    drawLogoAnimation(ctx, art.logoAnimation, isVideo ? logoFrame(animationTime, photo.duration) : LOGO_LAST_FRAME, WIDTH, HEIGHT, state.color);
+    return;
+  }
   const color = state.color;
   ctx.fillStyle = color === 'white' ? '#fff' : '#000'; ctx.textBaseline = 'top';
   if (state.template === 'archive') {

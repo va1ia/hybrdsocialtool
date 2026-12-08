@@ -107,3 +107,41 @@ test('cancelling during video loading disposes the source without starting an en
     assert.equal(state.recorder,undefined);assert.ok(state.videos.every(video=>video.removed));assert.equal(state.closed,1);
   });
 });
+
+const {animationTimeline,logoFrame,LOGO_DURATION,LOGO_LAST_FRAME}=await import('../src/logo-animation.js');
+test('logo ending starts only at the end, finishes once and holds its final frame for two seconds',()=>{
+  const timeline=animationTimeline(20);
+  assert.equal(timeline.duration,20);assert.equal(timeline.hold,2);
+  assert.equal(logoFrame(timeline.start-.01,20),null);
+  assert.equal(logoFrame(timeline.start,20),0);
+  assert.equal(logoFrame(18,20),LOGO_LAST_FRAME);
+  assert.equal(logoFrame(19.9,20),LOGO_LAST_FRAME);
+  assert.equal(logoFrame(20,20),LOGO_LAST_FRAME);
+  const short=animationTimeline(1);
+  assert.equal(short.start,0);assert.equal(short.duration,LOGO_DURATION+2);
+});
+test('short-video ending renders a black background instead of holding the source frame',()=>{
+  const source={videoWidth:360,videoHeight:640,duration:1,currentTime:1};const calls=[],fills=[];
+  const context=new Proxy({drawImage:(...args)=>calls.push(args),fillRect(){fills.push(this.fillStyle);}}, {get:(t,k)=>t[k]??(()=>{})});
+  const tileContext=new Proxy({}, {get:(t,k)=>t[k]??(()=>{})});
+  const tile={width:512,height:511,getContext:()=>tileContext};const animation={sheets:[{},{}],tile,cached:''};
+  const canvas={getContext:()=>context};
+  render(canvas,{...defaults(),template:'animation',animationTime:LOGO_DURATION,color:'white'},source,{logoAnimation:animation},360);
+  assert.ok(fills.includes('#000'));assert.ok(!calls.some(c=>c[0]===source));
+  const logo=calls.find(c=>c[0]===tile);
+  assert.ok(logo);assert.ok(Math.abs(logo[1]+logo[3]/2-306)<1e-8);
+  assert.ok(Math.abs(logo[2]+logo[4]/2-612*640/360/2)<1e-8);
+});
+test('extended export continues drawing beyond source end and can be cancelled there',async()=>{
+  await withRecordingBrowser(async state=>{
+    const controller=new AbortController();const times=[];
+    await assert.rejects(recordVideo({url:'blob:fixture',muted:true,signal:controller.signal,outputDuration:d=>d+2,draw(canvas,video,size,time){times.push(time);},onProgress(){if(times.at(-1)>4)controller.abort();}}),{name:'AbortError'});
+    assert.ok(times.some(t=>t>4));assert.ok(state.tracks.every(track=>track.stopped));
+  });
+});
+test('long videos retain the source background at the very last frame',()=>{
+  const source={videoWidth:360,videoHeight:640,duration:20,currentTime:20};const images=[];
+  const context=new Proxy({drawImage:(...args)=>images.push(args)}, {get:(t,k)=>t[k]??(()=>{})});
+  render({getContext:()=>context},{...defaults(),template:'animation',animationTime:20},source,{},360);
+  assert.ok(images.some(call=>call[0]===source));
+});

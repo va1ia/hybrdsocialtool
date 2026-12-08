@@ -20,7 +20,7 @@
   <main id="app" aria-label="HYBRD Social Tool">
     <nav id="toolbar" class="toolbar" aria-label="Editor actions"></nav>
     <div id="video-controls" class="video-controls" hidden>
-      <div class="video-control-row"><button id="video-play" class="secondary-button" type="button">Play</button><label class="mute-control"><input id="video-muted" type="checkbox"> Mute audio</label><output id="video-time">0:00 / 0:00</output></div>
+      <div class="video-control-row"><button id="video-play" class="secondary-button" type="button" aria-label="Play" title="Play"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m8 5 11 7-11 7Z" fill="currentColor"/></svg></button><label class="mute-control"><input id="video-muted" type="checkbox"> Mute audio</label><output id="video-time">0:00 / 0:00</output></div>
       <input id="video-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Video playback position">
       <p id="video-info"></p><p id="video-support" role="status"></p>
     </div>
@@ -36,12 +36,15 @@
         <div class="template-grid" id="event-templates"></div>
         <h2 class="category-label archive-label">Archive</h2>
         <div class="template-grid" id="archive-templates"></div>
+        <h2 class="category-label archive-label">Logo animation</h2>
+        <div class="template-grid" id="animation-templates"></div>
       </section>
       <section id="customize-panel" class="customize-panel" aria-labelledby="customize-heading" hidden>
         <h1 id="customize-heading">Customize</h1>
         <div id="stroke-row" class="setting-row"><span id="stroke-label">Logo stroke</span><div id="stroke-control" class="segments" role="group" aria-labelledby="stroke-label"></div></div>
         <div class="setting-row"><span id="color-label">Color theme</span><div id="color-control" class="segments" role="group" aria-labelledby="color-label"></div></div>
         <div id="gradient-row" class="setting-row"><span id="gradient-label">Backdrop gradient</span><button id="gradient-toggle" class="switch" type="button" role="switch" aria-labelledby="gradient-label" aria-checked="true"><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
+        <p id="animation-hint" class="animation-hint" hidden>Centered over the end of your video, with a 2-second final hold.</p>
         <div id="archive-options" hidden>
           <div class="setting-row"><span id="position-label">Text position</span><div id="position-control" class="segments" role="group" aria-labelledby="position-label"></div></div>
           <label class="textarea-label" for="archive-text">Text</label><textarea id="archive-text" rows="4" maxlength="700" placeholder="Write your archive text"></textarea>
@@ -90,7 +93,6 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <p class="session-note">Photos and videos stay in this tab only. Refreshing clears media; text and styles are remembered.</p>
   <noscript>This editor needs JavaScript to create and save images.</noscript>
 </body>
 </html>
