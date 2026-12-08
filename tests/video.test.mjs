@@ -149,10 +149,10 @@ test('long videos retain the source background at the very last frame',()=>{
 const {logoPlacement}=await import('../src/logo-animation.js');
 const {readFileSync}=await import('node:fs');
 const logoGeometry=JSON.parse(readFileSync(new URL('../public/assets/logo-animation/manifest.json',import.meta.url),'utf8'));
-test('logo adds exactly one original drop and keeps its final content centered despite padded frames',()=>{
+test('logo adds three original drops for four times total travel and keeps final content centered',()=>{
   for(const [width,height] of [[612,1088],[1088,612],[612,765]]){
     const first=logoPlacement(0,width,height,logoGeometry),middle=logoPlacement(14,width,height,logoGeometry),end=logoPlacement(LOGO_LAST_FRAME,width,height,logoGeometry);
-    assert.ok(Math.abs(first.offsetY + Math.min(width*.55,height*.55)*(200/3)/3176)<1e-8);
+    assert.ok(Math.abs(first.offsetY + Math.min(width*.55,height*.55)*(200/3)/3176*3)<1e-8);
     assert.ok(first.y<middle.y&&middle.y<end.y);assert.equal(end.offsetY,0);
     const bounds=logoGeometry.settledBounds,scale=end.width/logoGeometry.frameWidth;
     assert.ok(Math.abs(end.x+(bounds.x+bounds.width/2)*scale-width/2)<1e-8);
