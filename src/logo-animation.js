@@ -27,13 +27,16 @@ export function loadLogoAnimation() {
   ]).then(([sheets, geometry]) => ({ sheets, geometry, tile: document.createElement('canvas'), cached: '' })).catch(error => { pending = null; throw error; });
   return pending;
 }
+// The source emblem already descends 200/3 source pixels over 0.7 s.
+// Add the same displacement once, so its total travel is twice the original.
+const ORIGINAL_DROP_RATIO = (200 / 3) / 3176;
 export function logoPlacement(frame, width, height, geometry = {}) {
   const frameWidth = geometry.frameWidth ?? 512, frameHeight = geometry.frameHeight ?? 511;
   const bounds = geometry.settledBounds ?? { x: 0, y: 0, width: frameWidth, height: frameHeight };
   const scale = Math.min(width * .55, height * .55) / bounds.width;
-  const progress = Math.max(0, Math.min(1, frame / (LOGO_FPS * .9)));
+  const progress = Math.max(0, Math.min(1, frame / (LOGO_FPS * .7)));
   const ease = progress * progress * (3 - 2 * progress);
-  const offsetY = progress === 1 ? 0 : -Math.min(height * .14, bounds.height * scale * .5) * (1 - ease);
+  const offsetY = progress === 1 ? 0 : -bounds.width * scale * ORIGINAL_DROP_RATIO * (1 - ease);
   return { x: width / 2 - (bounds.x + bounds.width / 2) * scale,
     y: height / 2 - (bounds.y + bounds.height / 2) * scale + offsetY,
     width: frameWidth * scale, height: frameHeight * scale, offsetY };
