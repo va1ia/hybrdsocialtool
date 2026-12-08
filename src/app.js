@@ -140,7 +140,6 @@ function updateSegments() {
 function updateControls() {
   updateSegments();
   const archive = state.template === 'archive', animation = state.template === 'animation';
-  $('animation-hint').hidden = !animation;
   $('archive-options').hidden = !archive; $('event-options').hidden = archive || animation;
   $('stroke-row').hidden = state.template === 'center' || animation;
   $('gradient-row').hidden = animation || (!archive && state.textMode === 'none');
@@ -300,7 +299,7 @@ async function exportJPEG() {
     }
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.name;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    showToast('JPEG saved · 1000 × 1294 px');
+    showToast('JPEG saved · 1000 × 1250 px');
   } catch (error) { showToast(error.message); }
 }
 function croppedArtwork() { render(output, state, photo, art, 1000); return output.toDataURL('image/jpeg', .94); }

@@ -29,3 +29,8 @@ The animation takes 76/30 seconds to settle, then holds its final frame for two 
 UI changes: fixed-width icon-only play/pause with accessible labels; source dimensions only; smaller export status text with extra top padding; removed session-storage footer. The Pages packager includes both video modules, and the Worker policy permits locally selected blob videos.
 
 Browser verification: a 1.2-second test clip exported to approximately 4.54 seconds; sampled frames after the source ended had a black background and centered white logo. A seven-second clip exported to approximately 7.00 seconds with its original background through the ending. Playback preview advanced through the black extension to 4.533 seconds. Button width was 40 px, export status text 12 px and dialog top padding 30 px. No main merge or production publication was performed.
+
+
+## Proportional editor frame
+
+Removed the logo-ending hint from Customize. The gray editor stage now sizes naturally to the rendered canvas, with 20 px padding and a separate action row. Photo canvas, crop geometry and JPEG output are 4:5 (1000×1250); videos retain their source aspect ratio. Browser verification measured a 402×502.5 photo display and a 402×714.75 portrait-video display, both with 20 px top padding.

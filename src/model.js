@@ -1,5 +1,5 @@
 export const WIDTH = 612;
-export const HEIGHT = 792;
+export const HEIGHT = WIDTH * 5 / 4;
 export const EVENT_LAYOUTS = ['center', 'top', 'bottom'];
 export const EXAMPLE_TEXT = Object.freeze({
   left: 'Event name', center: 'New York, NY', right: '@hybrd.studios',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults } from '../src/model.js';
+import { defaults, HEIGHT } from '../src/model.js';
 import { render } from '../src/render.js';
 
 test('gray image blocks preview editable tags and paragraphs without an uploaded photo', () => {
@@ -36,7 +36,7 @@ test('centered text has a backdrop around its actual position instead of the bot
     const gradient = gradients[0];
     assert.ok(gradient.start < Math.min(...textPositions));
     assert.ok(gradient.end > Math.max(...textPositions) + 30);
-    assert.ok(gradient.end < 792);
+    assert.ok(gradient.end < HEIGHT);
     assert.match(gradient.stops[0].color,/,0\)$/);
     assert.match(gradient.stops.at(-1).color,/,0\)$/);
     gradients.length = 0;
@@ -65,12 +65,12 @@ test('centered logo and paragraph remain one centered group as line count change
     const groupBottom = lines.at(-1).y + lineHeight;
     assert.equal(logo.width,352);
     assert.ok(Math.abs(lines[0].y - logo.y - logo.height - 8.0083) < 1e-8);
-    assert.ok(Math.abs((logo.y + groupBottom) / 2 - 396) < 1e-8);
+    assert.ok(Math.abs((logo.y + groupBottom) / 2 - (HEIGHT / 2)) < 1e-8);
     if (lineCount <= 7) assert.ok(logo.y < previousLogoTop);
     previousLogoTop = logo.y;
     const gradient = gradients[0];
     assert.ok(gradient.end - gradient.start >= 500);
-    assert.ok(Math.abs((gradient.start + gradient.end) / 2 - 396) < 1e-8);
+    assert.ok(Math.abs((gradient.start + gradient.end) / 2 - (HEIGHT / 2)) < 1e-8);
     assert.ok(gradient.stops.every(stop => Number(stop.color.split(',').at(-1).slice(0,-1)) <= .26));
   }
 });
@@ -86,7 +86,7 @@ test('bottom sentences keep a fixed inset and add lines upward', () => {
     render({getContext:() => context},{...defaults(),template:'top',textMode:'sentence',gradient:false,sentence:Array(count).fill('Short line').join('\n')},null,{wordmark:{},lined:{}},612);
     assert.equal(lines.length,count);
     assert.equal(lines[0].font,'400 25px "Albert Sans"');
-    assert.equal(lines.at(-1).y + 30,792 - 24);
+    assert.equal(lines.at(-1).y + 30,HEIGHT - 24);
     assert.ok(lines[0].y < previousTop); previousTop = lines[0].y;
   }
 });
@@ -102,10 +102,10 @@ test('center logo keeps its Figma size for no text, tags, and bottom sentences',
     render({getContext:() => context},{...defaults(),textMode,sentencePosition:'bottom',gradient:false,sentence:Array(count).fill('A short line').join('\n')},null,{centerWordmark},612);
     assert.equal(logos.length,1);
     assert.equal(logos[0].width,352);
-    assert.ok(Math.abs(logos[0].y + logos[0].height / 2 - 396) < 1e-8);
+    assert.ok(Math.abs(logos[0].y + logos[0].height / 2 - (HEIGHT / 2)) < 1e-8);
     if (textMode === 'sentence') {
       assert.equal(lines.length,count);
-      assert.equal(lines.at(-1).y + 30,768);
+      assert.equal(lines.at(-1).y + 30,(HEIGHT - 24));
     }
     if (textMode === 'tags') assert.equal(lines.length,3);
     if (textMode === 'none') assert.equal(lines.length,0);
