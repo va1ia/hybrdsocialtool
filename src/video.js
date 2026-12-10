@@ -30,10 +30,22 @@ function waitFor(target, event, signal, timeout = 60000) {
 export function disposeVideo(video) {
   video.pause(); video.removeAttribute('src'); video.load(); video.remove();
 }
-export async function loadVideo(url, signal) {
+export async function loadVideo(url, signal, onProgress = () => {}) {
   const video = document.createElement('video');
   video.playsInline = true; video.preload = 'auto'; video.muted = true; video.className = 'video-source'; video.setAttribute('aria-hidden', 'true');
   document.body.append(video);
+  // Buffered ranges describe actual available media, not elapsed time or estimated bytes.
+  const reportProgress = () => {
+    const ranges = video.buffered;
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || !ranges?.length) return onProgress(null);
+    let buffered = 0;
+    for (let i = 0; i < ranges.length; i++) {
+      buffered += Math.max(0, Math.min(video.duration, ranges.end(i)) - Math.max(0, ranges.start(i)));
+    }
+    onProgress(Math.min(1, buffered / video.duration));
+  };
+  const progressEvents = ['loadedmetadata', 'durationchange', 'progress', 'loadeddata'];
+  for (const event of progressEvents) video.addEventListener(event, reportProgress);
   const ready = waitFor(video, 'loadeddata', signal);
   video.src = url; video.load();
   try {
@@ -42,6 +54,7 @@ export async function loadVideo(url, signal) {
     if (video.duration > MAX_VIDEO_SECONDS) throw new Error('Choose a video up to 5 minutes long. Trim it before uploading.');
     return video;
   } catch (error) { disposeVideo(video); throw error; }
+  finally { for (const event of progressEvents) video.removeEventListener(event, reportProgress); }
 }
 export async function recordVideo({ url, muted, draw, signal, onProgress, outputDuration = duration => duration }) {
   const mimeType = mp4Type(undefined, muted);

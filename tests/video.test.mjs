@@ -67,7 +67,27 @@ async function withRecordingBrowser(run) {
   globalThis.requestAnimationFrame=fn=>setTimeout(fn,16);globalThis.cancelAnimationFrame=clearTimeout;
   try {await run(state);} finally {for(const key of names){if(previous[key]===undefined)delete globalThis[key];else globalThis[key]=previous[key];}}
 }
-const {recordVideo}=await import('../src/video.js');
+const {recordVideo,loadVideo}=await import('../src/video.js');
+test('loading progress uses actual buffered ranges, excludes gaps and stops after readiness', async()=>{
+  await withRecordingBrowser(async state=>{
+    const progress=[];
+    const pending=loadVideo('blob:fixture',new AbortController().signal,p=>progress.push(p));
+    const video=state.videos[0];
+    video.dispatchEvent(new Event('progress'));
+    assert.equal(progress.at(-1),null);
+    video.buffered={length:2,start:i=>[0,2][i],end:i=>[1,3][i]};
+    video.dispatchEvent(new Event('progress'));
+    assert.equal(progress.at(-1),.5);
+    video.duration=NaN;video.dispatchEvent(new Event('loadedmetadata'));
+    assert.equal(progress.at(-1),null);
+    video.duration=4;
+    await pending;
+    assert.equal(progress.at(-1),.5);
+    const count=progress.length;
+    video.dispatchEvent(new Event('progress'));
+    assert.equal(progress.length,count);
+  });
+});
 test('completed exports release decoder, audio context and every captured track', async()=>{
   await withRecordingBrowser(async state=>{
     const progress=[];

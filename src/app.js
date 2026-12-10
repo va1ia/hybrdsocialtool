@@ -27,6 +27,14 @@ function showToast(message) { clearTimeout(toastTimer); $('toast').textContent =
 function showMediaStatus(message = '', error = false) {
   const status = $('media-status'); status.textContent = message; status.hidden = !message;
   status.dataset.state = error ? 'error' : 'loading';
+  $('media-load-progress').hidden = true;
+}
+function showMediaProgress(ratio) {
+  const measured = ratio !== null;
+  showMediaStatus(measured ? `Opening video… ${Math.floor(ratio * 100)}% buffered.` : 'Opening video… Waiting for video data.');
+  const progress = $('media-load-progress');
+  progress.value = ratio ?? 0; progress.hidden = false;
+  progress.setAttribute('aria-valuetext', measured ? `${Math.floor(ratio * 100)}% buffered` : 'Waiting for video data');
 }
 function persist() {
   const settings = { ...state, imageKind: 'empty', crop: { ...defaults().crop } };
@@ -255,11 +263,13 @@ async function fileChanged(event) {
     mediaLoadController = null;
     return showMediaStatus(videoFile ? 'Choose a video up to 250 MB.' : 'Choose an image smaller than 40 MB.', true);
   }
-  showMediaStatus(videoFile ? 'Opening video… Large files may take a little longer. You can choose another file while waiting.' : 'Opening image…');
+  if (videoFile) showMediaProgress(null); else showMediaStatus('Opening image…');
   let url = URL.createObjectURL(file), decoded;
   try {
     if (videoFile) {
-      decoded = await loadVideo(url, controller.signal);
+      decoded = await loadVideo(url, controller.signal, ratio => {
+        if (revision === uploadRevision && !controller.signal.aborted) showMediaProgress(ratio);
+      });
       if (revision !== uploadRevision || exportController) return;
       if (decoded.videoWidth > decoded.videoHeight && !await confirmLandscape()) return;
     } else {
