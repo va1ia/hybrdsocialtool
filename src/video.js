@@ -1,4 +1,5 @@
 // Videos stay in memory for the lifetime of the current tab.
+export const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 300;
 
 export function exportSize(width, height) {

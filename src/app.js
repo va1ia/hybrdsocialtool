@@ -2,7 +2,7 @@ import { defaults, restoreState, shuffleStyle, clampCrop, WIDTH, HEIGHT } from '
 import { loadImage, loadArt, render as renderBase } from './render.js';
 import { readRecord, writeRecord, deleteRecord } from './storage.js';
 import { apiURL } from './paths.js';
-import { loadVideo, disposeVideo, recordVideo, mp4Type, exportSize } from './video.js';
+import { loadVideo, disposeVideo, recordVideo, mp4Type, exportSize, MAX_VIDEO_BYTES } from './video.js';
 
 import { loadLogoAnimation, animationTimeline } from './logo-animation.js';
 
@@ -251,7 +251,10 @@ async function fileChanged(event) {
   mediaLoadController?.abort();
   const controller = new AbortController(); mediaLoadController = controller;
   const videoFile = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
-  if (!videoFile && file.size > 40 * 1024 * 1024) { mediaLoadController = null; return showMediaStatus('Choose an image smaller than 40 MB.', true); }
+  if (file.size > (videoFile ? MAX_VIDEO_BYTES : 40 * 1024 * 1024)) {
+    mediaLoadController = null;
+    return showMediaStatus(videoFile ? 'Choose a video up to 250 MB.' : 'Choose an image smaller than 40 MB.', true);
+  }
   showMediaStatus(videoFile ? 'Opening video… Large files may take a little longer. You can choose another file while waiting.' : 'Opening image…');
   let url = URL.createObjectURL(file), decoded;
   try {
