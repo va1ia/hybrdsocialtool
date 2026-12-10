@@ -46,7 +46,7 @@ async function withRecordingBrowser(run) {
   class Video extends EventTarget {
     constructor(){super();this.duration=4;this.videoWidth=360;this.videoHeight=640;this.currentTime=0;this.ended=false;state.videos.push(this);}
     setAttribute(){} removeAttribute(){} remove(){this.removed=true;} pause(){this.paused=true;}
-    load(){queueMicrotask(()=>this.dispatchEvent(new Event('loadeddata')));}
+    load(){if(state.decodeError)this.error={code:state.decodeError};queueMicrotask(()=>this.dispatchEvent(new Event(state.decodeError?'error':'loadeddata')));}
     async play(){this.currentTime=1;this.paused=false;if(state.autoEnd!==false)setTimeout(()=>{this.ended=true;this.currentTime=4;this.onended?.();},5);}
   }
   class Canvas {captureStream(){return new Stream();}}
@@ -159,4 +159,12 @@ test('logo adds three original drops for four times total travel and keeps final
     assert.ok(Math.abs(end.y+(bounds.y+bounds.height/2)*scale-height/2)<1e-8);
     assert.deepEqual(logoPlacement(LOGO_LAST_FRAME,width,height,logoGeometry),logoPlacement(LOGO_LAST_FRAME+60,width,height,logoGeometry));
   }
+});
+
+test('unsupported video codecs produce a useful error and release the failed decoder',async()=>{
+  await withRecordingBrowser(async state=>{
+    state.decodeError=4;
+    await assert.rejects(recordVideo({url:'blob:unsupported',muted:true,signal:new AbortController().signal,draw(){},onProgress(){}}),/could not decode.*H\.264/);
+    assert.ok(state.videos.every(video=>video.removed));assert.equal(state.recorder,undefined);
+  });
 });

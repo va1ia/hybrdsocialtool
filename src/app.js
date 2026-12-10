@@ -11,7 +11,7 @@ const names = { center: 'Logo center', top: 'Logo top', bottom: 'Logo bottom', a
 const icons = { upload: '65242.svg', shuffle: '03fa7.svg', preview: '202e0.svg', next: '20dbf.svg', back: '8c30f.svg', save: 'ad399.svg', refresh: '216e9.svg' };
 let state = defaults();
 let art, photo, photoURL = null, profile = null;
-let video = null, videoAnimation = null, exportController = null, uploadRevision = 0;
+let video = null, videoAnimation = null, exportController = null, uploadRevision = 0, mediaLoadController = null;
 let syncBusy = false, toastTimer;
 let tailTime = null, tailPlaying = false, tailAnchor = 0;
 let cropDraft = null;
@@ -24,6 +24,10 @@ function iconHTML(name) {
 }
 function escapeHTML(text) { return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function showToast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
+function showMediaStatus(message = '', error = false) {
+  const status = $('media-status'); status.textContent = message; status.hidden = !message;
+  status.dataset.state = error ? 'error' : 'loading';
+}
 function persist() {
   const settings = { ...state, imageKind: 'empty', crop: { ...defaults().crop } };
   try { localStorage.setItem('hybrd-state-v1', JSON.stringify(settings)); } catch { /* Media is intentionally never persisted. */ }
@@ -244,12 +248,15 @@ function buildTemplates() {
 async function fileChanged(event) {
   const file = event.target.files[0]; if (!file || exportController) return;
   const revision = ++uploadRevision;
+  mediaLoadController?.abort();
+  const controller = new AbortController(); mediaLoadController = controller;
   const videoFile = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
-  if (!videoFile && file.size > 40 * 1024 * 1024) return showToast('Choose an image smaller than 40 MB.');
+  if (!videoFile && file.size > 40 * 1024 * 1024) { mediaLoadController = null; return showMediaStatus('Choose an image smaller than 40 MB.', true); }
+  showMediaStatus(videoFile ? 'Opening video… Large files may take a little longer. You can choose another file while waiting.' : 'Opening image…');
   let url = URL.createObjectURL(file), decoded;
   try {
     if (videoFile) {
-      decoded = await loadVideo(url);
+      decoded = await loadVideo(url, controller.signal);
       if (revision !== uploadRevision || exportController) return;
       if (decoded.videoWidth > decoded.videoHeight && !await confirmLandscape()) return;
     } else {
@@ -276,15 +283,20 @@ async function fileChanged(event) {
         if (state.template === 'animation' && previewDuration() > video.duration) { tailTime = video.duration; tailPlaying = true; tailAnchor = performance.now() - tailTime * 1000; animateVideo(); }
         else drawVideoFrame();
       };
-      video.onerror = () => showToast('This video could not be played. Try exporting it as an H.264 MP4.');
+      video.onerror = () => showMediaStatus('This video could not be played. Re-export it as MP4 with H.264 video and AAC audio, or try another browser.', true);
     }
     state.imageKind = 'upload'; state.crop = { zoom: 1, x: 0, y: 0, angle: 0 };
     // Invalidate only the custom post when switching between image and video.
     renderedPostProfile = undefined;
+    showMediaStatus();
     drawAll(); updateControls(); toolbar(); persist();
     if (!videoFile) openCrop();
-  } catch (error) { showToast(error.message || 'This media format is not supported. Try a JPEG or H.264 MP4.'); }
-  finally { if (url !== photoURL) { if (videoFile && decoded) disposeVideo(decoded); URL.revokeObjectURL(url); } }
+  } catch (error) {
+    if (revision === uploadRevision && error.name !== 'AbortError') showMediaStatus(error.message || 'This media format is not supported. Try a JPEG or MP4 with H.264 video.', true);
+  } finally {
+    if (url !== photoURL) { if (videoFile && decoded) disposeVideo(decoded); URL.revokeObjectURL(url); }
+    if (revision === uploadRevision) { mediaLoadController = null; if ($('media-status').dataset.state === 'loading') showMediaStatus(); }
+  }
 }
 async function exportJPEG() {
   if (!photo) return showToast('Upload a photo before saving.');

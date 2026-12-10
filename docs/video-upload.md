@@ -49,3 +49,5 @@ Final amplitude adjustment: doubled the previously approved two-times travel to 
 ## Video size limits — December 10, 2026
 
 Removed the 250 MiB video input cutoff and the 160 MiB encoded-output cutoff. Photos retain their 40 MiB limit. The five-minute duration limit, output dimensions, progress/cancel behavior and resource cleanup remain unchanged. Large videos are still subject to browser codec support and available device memory; there is no application-imposed video byte-size maximum.
+
+Video selection now shows a persistent opening/error status instead of a short-lived toast. Decoder errors explain the H.264/AAC MP4 fallback; loading allows 60 seconds and replacing a pending selection aborts and disposes the previous decoder. These changes expose load/format failures; they do not provide transcoding for unsupported codecs.

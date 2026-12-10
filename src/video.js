@@ -10,16 +10,18 @@ export function mp4Type(recorder = globalThis.MediaRecorder, muted = false) {
     : ['video/mp4;codecs=avc1.42E028,mp4a.40.2', 'video/mp4'];
   return types.find(type => recorder?.isTypeSupported(type)) || null;
 }
-function waitFor(target, event, signal, timeout = 20000) {
+function waitFor(target, event, signal, timeout = 60000) {
   return new Promise((resolve, reject) => {
     const finish = error => {
       clearTimeout(timer); target.removeEventListener(event, done); target.removeEventListener('error', fail); signal?.removeEventListener('abort', abort);
       error ? reject(error) : resolve();
     };
     const done = () => finish();
-    const fail = () => finish(new Error('This video could not be read. Try exporting it as an H.264 MP4 first.'));
+    const fail = () => finish(new Error(target.error?.code === 4 || target.error?.code === 3
+      ? 'This browser could not decode the video. Re-export it as MP4 with H.264 video and AAC audio, or try another browser.'
+      : 'This video could not be read. Make sure the file is fully downloaded, then try an MP4 with H.264 video and AAC audio.'));
     const abort = () => finish(signal.reason || new DOMException('Cancelled', 'AbortError'));
-    const timer = setTimeout(() => finish(new Error('The video took too long to load. Try a smaller MP4.')), timeout);
+    const timer = setTimeout(() => finish(new Error('The video did not finish opening within 60 seconds. Make sure it is fully downloaded, or re-export it as MP4 with H.264 video.')), timeout);
     target.addEventListener(event, done, { once: true }); target.addEventListener('error', fail, { once: true }); signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) abort();
   });
