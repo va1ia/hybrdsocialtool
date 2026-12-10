@@ -44,3 +44,8 @@ Rebuilt animation masks from the union of all motion-frame alpha bounds, with tr
 Entrance amplitude refined to exactly twice the original emblem travel: the existing source motion plus one matching additional displacement of `(200/3)/3176` of the settled logo width, using the original 0.7-second easing. The padded masks and final centered placement remain unchanged.
 
 Final amplitude adjustment: doubled the previously approved two-times travel to four times the original, by adding three original displacements to the motion already embedded in the frames. Timing, settled size/position and clipping padding are unchanged.
+
+
+## Video size limits — December 10, 2026
+
+Removed the 250 MiB video input cutoff and the 160 MiB encoded-output cutoff. Photos retain their 40 MiB limit. The five-minute duration limit, output dimensions, progress/cancel behavior and resource cleanup remain unchanged. Large videos are still subject to browser codec support and available device memory; there is no application-imposed video byte-size maximum.

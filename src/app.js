@@ -2,7 +2,7 @@ import { defaults, restoreState, shuffleStyle, clampCrop, WIDTH, HEIGHT } from '
 import { loadImage, loadArt, render as renderBase } from './render.js';
 import { readRecord, writeRecord, deleteRecord } from './storage.js';
 import { apiURL } from './paths.js';
-import { loadVideo, disposeVideo, recordVideo, mp4Type, exportSize, MAX_VIDEO_BYTES } from './video.js';
+import { loadVideo, disposeVideo, recordVideo, mp4Type, exportSize } from './video.js';
 
 import { loadLogoAnimation, animationTimeline } from './logo-animation.js';
 
@@ -245,7 +245,7 @@ async function fileChanged(event) {
   const file = event.target.files[0]; if (!file || exportController) return;
   const revision = ++uploadRevision;
   const videoFile = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
-  if (file.size > (videoFile ? MAX_VIDEO_BYTES : 40 * 1024 * 1024)) return showToast(videoFile ? 'Choose a video smaller than 250 MB.' : 'Choose an image smaller than 40 MB.');
+  if (!videoFile && file.size > 40 * 1024 * 1024) return showToast('Choose an image smaller than 40 MB.');
   let url = URL.createObjectURL(file), decoded;
   try {
     if (videoFile) {

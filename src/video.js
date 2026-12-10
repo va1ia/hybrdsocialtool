@@ -1,5 +1,4 @@
 // Videos stay in memory for the lifetime of the current tab.
-export const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 300;
 
 export function exportSize(width, height) {
@@ -67,12 +66,10 @@ export async function recordVideo({ url, muted, draw, signal, onProgress, output
       video.muted = false;
     }
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 });
-    let bytes = 0;
     let finished = false, settled = false;
     const stopped = new Promise((resolve, reject) => {
       recorder.ondataavailable = event => {
-        if (event.data.size) { chunks.push(event.data); bytes += event.data.size; }
-        if (bytes > 160 * 1024 * 1024) fail(new Error('The export is too large. Try a shorter or smaller video.'));
+        if (event.data.size) chunks.push(event.data);
       };
       recorder.onstop = () => {
         if (settled) return;
